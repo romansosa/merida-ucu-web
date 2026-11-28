@@ -23,12 +23,13 @@ Sin servidor, sin formularios, sin cookies, sin analítica y sin recursos extern
 Con un clon del repositorio del proyecto al lado:
 
 ```
-pip install segno
+pip install segno shapely
+curl -L -o fuentes/31-Yuc.geojson https://raw.githubusercontent.com/open-mexico/mexico-geojson/main/31-Yuc.geojson
 python scripts/build_data.py --fuente ../merida-ucu --produccion
 python scripts/check_reglas.py
 ```
 
-`--produccion` falla si queda algún marcador `[FALTA: …]`. El script lee solo archivos sin datos por persona: `RESULTADOS.md`, `resultados/`, `red/` y `zonas/macrozonas.csv`.
+`--produccion` falla si queda algún marcador `[FALTA: …]`. El mapa usa los polígonos de código postal (no se suben al repositorio: son material de terceros), las coordenadas de `red/paraderos.csv` y `fuentes/trazos_rutas.geojson`. El script lee solo archivos sin datos por persona: `RESULTADOS.md`, `resultados/`, `red/` y `zonas/macrozonas.csv`.
 
 ## Probar
 

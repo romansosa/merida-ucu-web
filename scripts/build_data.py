@@ -83,6 +83,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fuente", type=Path, required=True, help="clon del repositorio merida-ucu")
     ap.add_argument("--produccion", action="store_true")
+    ap.add_argument("--cp-geojson", type=Path, default=RAIZ / "fuentes" / "31-Yuc.geojson",
+                    help="polígonos de código postal de Yucatán (open-mexico/mexico-geojson)")
+    ap.add_argument("--trazos", type=Path, default=RAIZ / "fuentes" / "trazos_rutas.geojson",
+                    help="trazo por calles de cada tramo (OSRM sobre OpenStreetMap)")
     args = ap.parse_args()
     F = args.fuente.resolve()
 
@@ -235,6 +239,14 @@ def main() -> int:
     except Exception:
         commit = falta("commit de la fuente", "git")
 
+    mapa = None
+    if args.cp_geojson.exists():
+        sys.path.insert(0, str(RAIZ / "scripts"))
+        import geometria
+        mapa = geometria.construir(args.cp_geojson, F, falta, args.trazos)
+    else:
+        falta("polígonos de código postal (descarga 31-Yuc.geojson)", "fuentes/")
+
     m_maps = re.search(r"a las (\d{1,2}:\d{2})", res.get("R-RO-01", {}).get("cifra", ""))
     hora_maps = m_maps.group(1) if m_maps else falta("hora de consulta de Maps para Z10", "RESULTADOS.md R-RO-01")
     datos = {
@@ -245,7 +257,7 @@ def main() -> int:
                                           "institucion", "asesor", "integrantes", "periodo")},
         "resultados": res, "zonas": zonas, "red": red, "hallazgos": hallazgos,
         "esquema": {k: v for k, v in esquema.items() if not k.startswith("_")},
-        "qr_svg": qr_svg, "faltan": faltan,
+        "mapa": mapa, "qr_svg": qr_svg, "faltan": faltan,
     }
     SALIDA.mkdir(parents=True, exist_ok=True)
     texto = json.dumps(datos, ensure_ascii=False, indent=1)

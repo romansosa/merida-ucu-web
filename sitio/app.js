@@ -112,10 +112,12 @@
   window.__dijkstraTg = function (zona, ruta) { return dijkstra(grafoCorredor(ruta), zona).dist.UPY; }; // usado por las pruebas
 
   /* ---------- mapa esquemático ---------- */
-  var E = D.esquema;
+  var E = D.esquema, GEO = !!(D.mapa && D.mapa.zonas);
+  if (GEO) E = Object.assign({}, D.esquema, { viewBox: D.mapa.viewBox, paradas: D.mapa.paradas, etiquetas: D.mapa.etiquetas });
   function punto(r, ang) { var a = ang * Math.PI / 180; return [r * Math.cos(a), -r * Math.sin(a)]; }
-  function sectorPath(sec) {
-    var R = E.radios;
+  function sectorPath(cod) {
+    if (GEO) return D.mapa.zonas[cod];
+    var sec = E.sectores[cod], R = E.radios;
     if (sec.anillo === "centro") return "M " + (-R.circuito) + " 0 A " + R.circuito + " " + R.circuito + " 0 1 0 " + R.circuito + " 0 A " + R.circuito + " " + R.circuito + " 0 1 0 " + (-R.circuito) + " 0 Z";
     var r1 = sec.anillo === "interior" ? R.circuito : R.periferico, r2 = sec.anillo === "interior" ? R.periferico : R.exterior;
     var a = punto(r2, sec.desde), b = punto(r2, sec.hasta), c = punto(r1, sec.hasta), d = punto(r1, sec.desde);
@@ -147,7 +149,7 @@
     var gS = s("g");
     Object.keys(E.sectores).forEach(function (cod) {
       var z = zonasPorCodigo[cod];
-      var p = s("path", { d: sectorPath(E.sectores[cod]), clase: "sector" });
+      var p = s("path", { d: sectorPath(cod), clase: "sector", "fill-rule": "evenodd" });
       if (!opts.mini && opts.alElegir) {
         p.setAttribute("tabindex", "0"); p.setAttribute("role", "button");
         p.setAttribute("aria-label", cod + " · " + nombreZona(z));
@@ -157,16 +159,29 @@
       ref.sectores[cod] = p; gS.appendChild(p);
     });
     svg.appendChild(gS);
-    ["circuito", "periferico", "exterior"].forEach(function (k) { svg.appendChild(s("circle", { r: E.radios[k], clase: "anillo" })); });
+    if (GEO) {
+      Object.keys(D.mapa.contexto).forEach(function (cod) {
+        svg.insertBefore(s("path", { d: D.mapa.contexto[cod], clase: "contexto", "fill-rule": "evenodd" }), gS);
+        var c = D.mapa.etiquetas[cod]; if (c) svg.appendChild(s("text", { x: c[0], y: c[1], "text-anchor": "middle", clase: "etq-z tenue-z", texto: cod }));
+      });
+      ["circuito", "periferico"].forEach(function (k) { if (D.mapa[k]) svg.appendChild(s("path", { d: D.mapa[k], clase: "anillo geo" })); });
+    } else {
+      ["circuito", "periferico", "exterior"].forEach(function (k) { svg.appendChild(s("circle", { r: E.radios[k], clase: "anillo" })); });
+    }
     var gR = s("g");
     RUTAS.slice().reverse().forEach(function (ruta) {
       D.red.tramos.forEach(function (tr) {
         if (tr.ruta !== ruta) return;
         var a = E.paradas[tr.desde], b = E.paradas[tr.hasta];
         if (!a || !b) return;
-        var off = COMP[tr.desde + ">" + tr.hasta] ? (RUTAS.indexOf(ruta) === 0 ? -5 : 5) : 0;
-        var ab = desplazar(a, b, off);
-        var l = s("line", { x1: ab[0][0], y1: ab[0][1], x2: ab[1][0], y2: ab[1][1], clase: "ruta-l " + claseRuta(ruta) + (tr.tiempo_min === null ? " sin-tiempo" : "") });
+        var comp = COMP[tr.desde + ">" + tr.hasta], clase = "ruta-l " + claseRuta(ruta) + (tr.tiempo_min === null ? " sin-tiempo" : "") + (comp ? " compartido" : ""), l;
+        var traza = GEO && D.mapa.trazos ? D.mapa.trazos[ruta + "|" + tr.desde + "|" + tr.hasta] : null;
+        if (traza) {
+          l = s("polyline", { points: traza, clase: clase });
+        } else {
+          var ab = desplazar(a, b, comp ? (RUTAS.indexOf(ruta) === 0 ? -5 : 5) : 0);
+          l = s("line", { x1: ab[0][0], y1: ab[0][1], x2: ab[1][0], y2: ab[1][1], clase: clase });
+        }
         l.dataset.ruta = ruta; l.dataset.desde = tr.desde; l.dataset.hasta = tr.hasta;
         ref.rutas.push(l); gR.appendChild(l);
       });
@@ -178,18 +193,19 @@
     D.red.tramos.forEach(function (tr) { [tr.desde, tr.hasta].forEach(function (p) { (rutasDeParada[p] = rutasDeParada[p] || {})[tr.ruta] = true; }); });
     Object.keys(E.paradas).forEach(function (id) {
       var c = E.paradas[id], rs = Object.keys(rutasDeParada[id] || {});
-      if (pub[id] && !opts.sinPuntos) gP.appendChild(s("circle", { cx: c[0], cy: c[1], r: 15, clase: "punto-m" }));
+      if (pub[id] && !opts.sinPuntos) gP.appendChild(s("circle", { cx: c[0], cy: c[1], r: GEO ? 10 : 15, clase: "punto-m" }));
       var g = s("g");
       if (id === DESTINO.id) {
-        g.appendChild(s("circle", { cx: c[0], cy: c[1], r: 13, clase: "parada upy" }));
+        g.appendChild(s("circle", { cx: c[0], cy: c[1], r: GEO ? 8 : 13, clase: "parada upy" }));
       } else {
-        if (rs.indexOf(RUTAS[1]) >= 0) g.appendChild(s("rect", { x: c[0] - 6, y: c[1] - 6, width: 12, height: 12, clase: "parada" }));
-        if (rs.indexOf(RUTAS[0]) >= 0) g.appendChild(s("circle", { cx: c[0], cy: c[1], r: rs.length > 1 ? 4.5 : 6, clase: "parada" }));
+        var k = GEO ? 0.62 : 1;
+        if (rs.indexOf(RUTAS[1]) >= 0) g.appendChild(s("rect", { x: c[0] - 6 * k, y: c[1] - 6 * k, width: 12 * k, height: 12 * k, clase: "parada" }));
+        if (rs.indexOf(RUTAS[0]) >= 0) g.appendChild(s("circle", { cx: c[0], cy: c[1], r: (rs.length > 1 ? 4.5 : 6) * k, clase: "parada" }));
       }
       ref.paradas[id] = g; gP.appendChild(g);
-      var lp = (E.etq_paradas || {})[id] || [10, -10, "start"];
-      var anchor = lp[2] || "start";
-      gP.appendChild(s("text", { x: c[0] + lp[0], y: c[1] + lp[1], "text-anchor": anchor, clase: "etq-p" + (opts.mini ? " chica" : ""), texto: nombreParada(id) }));
+      var titulo = s("title", { texto: nombreParada(id) }); g.appendChild(titulo);
+      var lp = GEO ? (E.etq_geo || {})[id] : ((E.etq_paradas || {})[id] || [10, -10, "start"]);
+      if (lp && !(GEO && opts.mini && !(E.etq_mini || []).includes(id))) gP.appendChild(s("text", { x: c[0] + lp[0], y: c[1] + lp[1], "text-anchor": lp[2] || "start", clase: "etq-p" + (opts.mini ? " chica" : "") + (GEO ? " geo" : ""), texto: nombreParada(id) }));
       if (opts.distancias) { var dt = s("text", { x: c[0], y: c[1] + 24, "text-anchor": "middle", clase: "nodo-d" }); ref.dist[id] = dt; gP.appendChild(dt); }
     });
     svg.appendChild(gP);
@@ -198,6 +214,15 @@
       var tx = s("text", { x: c[0], y: c[1], "text-anchor": "middle", clase: "etq-z", texto: cod });
       ref.etq[cod] = tx; svg.appendChild(tx);
     });
+    if (GEO && !opts.mini) {
+      var u = D.mapa.unidades_por_km * D.mapa.escala_km, vb2 = D.mapa.viewBox, x0 = 24, y0 = vb2[3] - 28;
+      var ge = s("g", { "aria-hidden": "true" });
+      ge.appendChild(s("line", { x1: x0, y1: y0, x2: x0 + u, y2: y0, clase: "escala-l" }));
+      ge.appendChild(s("text", { x: x0 + u / 2, y: y0 - 8, "text-anchor": "middle", clase: "etq-p", texto: fmt(D.mapa.escala_km) + " km" }));
+      ge.appendChild(s("path", { d: "M " + (vb2[2] - 30) + " 52 l -10 24 l 10 -6 l 10 6 Z", clase: "norte" }));
+      ge.appendChild(s("text", { x: vb2[2] - 30, y: 44, "text-anchor": "middle", clase: "etq-p", texto: "N" }));
+      svg.appendChild(ge);
+    }
     cont.appendChild(svg);
     return ref;
   }
@@ -222,11 +247,17 @@
       var paradas = rutaDeZona(z, c);
       for (var j = 0; j + 1 < paradas.length; j++) usados[c.ruta + ":" + paradas[j] + ">" + paradas[j + 1]] = true;
       var ini = E.etiquetas[cod], p0 = E.paradas[paradas[0]];
+      if (!ini || !p0 || paradas.some(function (pp) { return !E.paradas[pp]; })) return;
       MAPA.capaSel.appendChild(s("line", { x1: ini[0], y1: ini[1], x2: p0[0], y2: p0[1], clase: "acceso-l" }));
-      var pts = paradas.map(function (p) { return E.paradas[p]; });
+      var pts = [];
+      for (var q = 0; q + 1 < paradas.length; q++) {
+        var tz = GEO && D.mapa.trazos ? D.mapa.trazos[c.ruta + "|" + paradas[q] + "|" + paradas[q + 1]] : null;
+        if (tz) tz.split(" ").forEach(function (xy) { pts.push(xy.split(",").map(Number)); });
+        else { pts.push(E.paradas[paradas[q]]); pts.push(E.paradas[paradas[q + 1]]); }
+      }
       var ruta = s("polyline", { points: pts.map(function (p) { return p.join(","); }).join(" "), fill: "none", stroke: "none" });
       MAPA.capaSel.appendChild(ruta);
-      var dot = s("circle", { r: 9, clase: "viajero" });
+      var dot = s("circle", { r: GEO ? 7 : 9, clase: "viajero" });
       MAPA.capaSel.appendChild(dot);
       var dur = Math.max(800, c.tg_min / maxTg * 4000), largo = ruta.getTotalLength(), t0 = null;
       function paso(ts) {
@@ -507,7 +538,7 @@
       var st = DK.pasos[DK.i++], p = paradaDeVertice(st.nodo);
       if (p && DK.ref.paradas[p]) {
         DK.ref.paradas[p].querySelectorAll(".parada").forEach(function (n) { n.classList.toggle("fijado", st.tipo === "fijar"); n.classList.toggle("cola", st.tipo !== "fijar"); });
-        if (DK.ref.dist[p]) DK.ref.dist[p].textContent = fmt(st.d, st.d % 1 ? 2 : 0);
+        if (DK.ref.dist[p] && !GEO) DK.ref.dist[p].textContent = fmt(st.d, st.d % 1 ? 2 : 0);
       }
       if (st.tipo === "fijar" && st.nodo === "UPY") {
         estadoP.textContent = t("dk_estado_fin", { d: fmt(st.d, st.d % 1 ? 2 : 0) }) + (Math.abs(st.d - DK.tg) < 1e-6 ? "" : " ≠ " + fmt(DK.tg));
@@ -562,12 +593,13 @@
       ref.rutas.forEach(function (l) { l.classList.add("tenue"); });
       fila.puntos.forEach(function (id) {
         var c = E.paradas[id]; if (!c) return;
-        ref.capaSel.appendChild(s("circle", { cx: c[0], cy: c[1], r: 18, clase: "punto-m" }));
+        ref.capaSel.appendChild(s("circle", { cx: c[0], cy: c[1], r: GEO ? 11 : 18, clase: "punto-m" }));
       });
       if (k === P.k_elegido) {
         D.zonas.forEach(function (z) {
           if (!z.punto) return;
           var a = E.etiquetas[z.codigo], b = E.paradas[z.punto.paradero];
+          if (!a || !b) return;
           ref.capaSel.appendChild(s("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], clase: "une" }));
           ref.sectores[z.codigo].classList.add("activo");
         });
@@ -690,12 +722,13 @@
     document.getElementById("esc-tit").textContent = t("escalera_titulo");
     document.getElementById("esc-nota").textContent = t("escalera_nota");
     document.querySelectorAll(".tag[data-fuente]").forEach(function (b) { b.textContent = b.dataset.fuente; b.setAttribute("aria-label", t("fuente_titulo") + " " + b.dataset.fuente); });
+    document.querySelector("[data-t=mapa_escala]").textContent = t(GEO ? "mapa_geo" : "mapa_escala");
     document.getElementById("mapa-intro").textContent = t("mapa_intro", { r92: RUTAS[0], r805: RUTAS[1] });
     var ley = document.getElementById("leyenda"); ley.innerHTML = "";
     function li(svgHijos, txt) { var sv = s("svg", { width: 46, height: 20, viewBox: "0 0 46 20", "aria-hidden": "true" }); svgHijos.forEach(function (h) { sv.appendChild(h); }); return el("div", { clase: "li" }, [sv, el("span", { texto: txt })]); }
     ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l ca" }), s("circle", { cx: 23, cy: 10, r: 5, clase: "parada" })], t("ley_r92", { ruta: RUTAS[0] })));
     ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l cb" }), s("rect", { x: 18, y: 5, width: 10, height: 10, clase: "parada" })], t("ley_r805", { ruta: RUTAS[1] })));
-    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l cb sin-tiempo" })], t("ley_sin")));
+    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l cb sin-tiempo" })], t("ley_sin", { ruta: RUTAS[1] })));
     ley.appendChild(li([s("circle", { cx: 23, cy: 10, r: 8, clase: "punto-m" })], t("ley_punto")));
     ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "acceso-l" })], t("ley_acceso")));
     ley.appendChild(el("p", { clase: "mapa-resumen" }, [tag("R-RO-01"), " ", tag("R-GA-05")]));

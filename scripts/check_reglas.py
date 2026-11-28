@@ -16,7 +16,7 @@ SITIO = Path(__file__).resolve().parent.parent / "sitio"
 fallas = []
 PROHIBIDOS = [r"sal a las", r"recomend(amos|amos que|a salir)", r"te conviene", r"\bP0[1-5]\b", r"influye", r"provoca",
               r"\[FALTA", r"wikipedia", r"wikimedia"]
-PERMITIDAS_JS = {"http://www.w3.org/2000/svg", "T12:00:00Z", "translateX(-50%)", "0 0 30 30", "0 0 46 20"}
+PERMITIDAS_JS = {"http://www.w3.org/2000/svg", "T12:00:00Z", "translateX(-50%)", "0 0 30 30", "0 0 46 20", " 52 l -10 24 l 10 -6 l 10 6 Z"}  # flecha del norte (dibujo)
 NOMBRES_PROPIOS = ["Source Sans 3"]  # nombre de la tipografía, no una cifra
 CIFRA = re.compile(r"(?<![A-Za-z\-\d{])\d+(?:[.,]\d+)?(?![A-Za-z\d\-}])")
 

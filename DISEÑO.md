@@ -6,7 +6,7 @@ El contenido es tiempo contra una hora límite, así que el elemento principal e
 
 - **Portada:** una escalera con las diez combinaciones zona–corredor, ordenadas por Tg, contra la misma pared. Se lee de un vistazo qué zonas viven más lejos en tiempo, y cada barra lleva a su zona.
 - **Tarjeta de zona:** la misma escala horizontal (de 5:00 a 7:00) con dos tramos: acceso (rayado, porque incluye caminata y espera) y trayecto en la ruta (color de la ruta). La hora de referencia queda abajo, en un recuadro discontinuo con el rótulo «Horario programado, no garantía» y el MAE del modelo. Tg es la cifra grande; la hora es secundaria.
-- **Mapa:** no es geográfico. Reproduce la definición de las zonas del proyecto: dos anillos (Circuito Colonias y Anillo Periférico) y sectores por rumbo desde la Plaza Grande. Las rutas se dibujan sobre ese esquema hacia la UPY, al poniente.
+- **Mapa:** geográfico. Las zonas son la unión real de sus códigos postales, las paradas vienen del GTFS de la ATY y las rutas siguen las calles (OSRM sobre OpenStreetMap). En el tronco compartido, la R-805 se dibuja más gruesa debajo de la R-92 para que se vean las dos. En los mapas chicos del cálculo solo se rotulan cinco paradas para no tapar el recorrido.
 
 ## Identidad
 

@@ -308,5 +308,89 @@
    6,
    "start"
   ]
- }
+ },
+ "etq_geo": {
+  "centro_c67": [
+   8,
+   14,
+   "start"
+  ],
+  "zoologico_centenario": [
+   -8,
+   4,
+   "end"
+  ],
+  "upp": [
+   0,
+   16,
+   "middle"
+  ],
+  "walmart_caucel": [
+   6,
+   14,
+   "start"
+  ],
+  "humanitas": [
+   8,
+   0,
+   "start"
+  ],
+  "bodega_aurrera_caucel": [
+   6,
+   14,
+   "start"
+  ],
+  "prepa10": [
+   0,
+   -10,
+   "middle"
+  ],
+  "upy": [
+   -10,
+   4,
+   "end"
+  ],
+  "sian_kaan_ii": [
+   0,
+   16,
+   "middle"
+  ],
+  "campocielo": [
+   0,
+   -10,
+   "middle"
+  ],
+  "uvm": [
+   8,
+   0,
+   "start"
+  ],
+  "fi_uady": [
+   8,
+   10,
+   "start"
+  ],
+  "tecmilenio": [
+   8,
+   4,
+   "start"
+  ],
+  "glorieta_santa_fe_norte": [
+   8,
+   4,
+   "start"
+  ],
+  "san_antonio_ool_x19": [
+   -8,
+   0,
+   "end"
+  ]
+ },
+ "etq_mini": [
+  "centro_c67",
+  "campocielo",
+  "tecmilenio",
+  "prepa10",
+  "upy"
+ ]
 }

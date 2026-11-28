@@ -159,22 +159,32 @@ a:hover{color:var(--tinta)}
 /* mapa */
 .mapa-envoltura{display:grid;grid-template-columns:minmax(0,1fr) 15rem;gap:1.2rem;align-items:start;margin-top:1rem}
 .mapa svg{width:100%;height:auto;display:block;touch-action:manipulation}
-.sector{fill:var(--papel-2);stroke:var(--papel);stroke-width:3;cursor:pointer;transition:fill .2s}
+.sector{fill:var(--papel-2);stroke:#fff;stroke-width:2.5;cursor:pointer;transition:fill .2s}
 .sector:hover{fill:#E6DDCB}
 .sector.activo{fill:var(--r92-claro);stroke:var(--r92);stroke-width:4}
 .sector:focus-visible{outline:none;stroke:var(--foco);stroke-width:6}
+.contexto{fill:#ECE8E0;stroke:var(--papel);stroke-width:2;pointer-events:none}
+.etq-z.tenue-z{fill:#9A93A6}
+.anillo.geo{stroke:var(--gris);stroke-width:1.6;stroke-dasharray:5 5}
+.escala-l{stroke:var(--tinta);stroke-width:4}
+.norte{fill:var(--tinta)}
 .etq-z{font:600 15px var(--mono);fill:var(--gris);pointer-events:none}
 .etq-z.activo{fill:var(--r92)}
 .anillo{fill:none;stroke:var(--linea);stroke-width:1.5;stroke-dasharray:4 5;pointer-events:none}
 .ruta-l{fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .ruta-l.ca{stroke:var(--r92)} .ruta-l.cb{stroke:var(--r805)}
+.mapa svg polyline.ruta-l{stroke-width:6}
+.mapa svg polyline.ruta-l.cb.compartido{stroke-width:12}
+.mapa svg polyline.ruta-l.resalta{stroke-width:9}
+.mapa svg polyline.ruta-l.cb.compartido.resalta{stroke-width:15}
+.etq-p.geo{font-size:12px}
 .ruta-l.sin-tiempo{stroke-dasharray:3 12;stroke-width:6}
 .ruta-l.tenue{opacity:.25}
 .ruta-l.resalta{stroke-width:13}
 .parada{fill:#fff;stroke:var(--tinta);stroke-width:2.5;pointer-events:none}
 .parada.upy{fill:var(--r92);stroke:var(--r92)}
 .etq-p{font:500 13px var(--sans);fill:var(--tinta);pointer-events:none;paint-order:stroke;stroke:var(--papel);stroke-width:4px}
-.etq-p.chica{font-size:11px;fill:var(--gris)}
+.etq-p.chica{font-size:11px;fill:var(--tinta)}
 .punto-m{fill:none;stroke:var(--tinta);stroke-width:3;pointer-events:none}
 .acceso-l{stroke:var(--tinta);stroke-width:2.5;stroke-dasharray:2 6;fill:none;pointer-events:none}
 .viajero{fill:var(--tinta);stroke:#fff;stroke-width:3}

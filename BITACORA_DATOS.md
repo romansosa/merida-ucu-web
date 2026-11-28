@@ -17,7 +17,11 @@ Qué lee la página, de dónde y qué huecos o contradicciones se encontraron. F
 | `red/paraderos.csv`, `rutas.csv`, `tramos.csv`, `accesos.csv`, `transbordos.csv` | Paradas, intervalos, tiempos de tramo y accesos | Grafo de Dijkstra en el navegador, tarjeta, mapa |
 | `zonas/macrozonas.csv` | Nombre, anillo, sector y colonias de ejemplo de Z01–Z10 | Selector, buscador, mapa |
 
-Las posiciones del esquema del mapa están en `scripts/esquema.json`: son coordenadas de dibujo, no datos.
+| `zonas/cp_zona.csv` + polígonos de código postal de SEPOMEX (open-mexico/mexico-geojson, `31-Yuc.geojson`) | Contorno real de cada zona: unión de sus códigos postales (zona principal de cada CP) | Mapa |
+| `red/paraderos.csv`, columnas `lat` y `lon` | Ubicación de las 20 paradas: 19 del GTFS de la ATY (feed v12.1, sentido hacia la UPY) y Colegio Montreal de OpenStreetMap | Mapa |
+| `fuentes/trazos_rutas.geojson` | Trazo por calles de los 24 tramos: OSRM sobre OpenStreetMap (ODbL), cotejado con el trazo de la ATY | Mapa y recorrido animado |
+
+`scripts/esquema.json` guarda solo posiciones de etiquetas y el esquema anterior, que la página usa si faltan los polígonos.
 
 ## Huecos y contradicciones
 
@@ -29,7 +33,10 @@ Las posiciones del esquema del mapa están en `scripts/esquema.json`: son coorde
 6. **Tramos sin tiempo.** `red/tramos.csv`: R-805 prepa10 → sian_kaan_ii → enes → upy no tienen tiempo. Se dibujan discontinuos y Dijkstra los omite, igual que `src/red.py`.
 7. **Z10.** Sin Tg en `tg_por_zona.csv`. La tarjeta muestra solo «sin transporte público a las 6:00 según Google Maps» (hora tomada de R-RO-01).
 8. **Textos en inglés de la ventana de fuente.** `RESULTADOS.md` está solo en español. En inglés, la ventana muestra la entrada original con una nota; no se tradujo para no reescribir cifras ni límites.
-9. **Asesor.** El repositorio solo nombra al Mtro. Omar Adrián Ortiz Monzón (README, «Docente»).
+9. **Colegio Montreal no es parada.** El GTFS de la ATY no tiene parada con ese nombre; los tramos R-805 3 y 4 lo usan como punto de paso. No cambia ningún Tg publicado.
+10. **Sian Kaan II solo de regreso.** La R-805 para ahí en el sentido UPY → Campocielo. Los tramos 12 a 14 mezclan sentidos; la leyenda del mapa lo dice.
+11. **Licencia del GTFS.** El archivo de la ATY no trae licencia. Solo se tomaron coordenadas de paradas; sus trazos no se copiaron. Falta confirmar con la ATY.
+12. **Asesor.** El repositorio solo nombra al Mtro. Omar Adrián Ortiz Monzón (README, «Docente»).
 
 ## Comprobaciones
 
