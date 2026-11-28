@@ -1,0 +1,6 @@
+{
+  "name": "merida-ucu-web-pruebas",
+  "private": true,
+  "type": "module",
+  "devDependencies": { "playwright-core": "1.65.1", "axe-core": "4.14.1" }
+}

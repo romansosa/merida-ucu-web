@@ -1,0 +1,14 @@
+import { chromium } from 'playwright-core';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+const url = process.argv[2], out = process.argv[3], w = +process.argv[4]||1280, h = +process.argv[5]||900, full = process.argv[6]==='full';
+const b = await chromium.launch({ executablePath: CHROME, args:['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: w, height: h } });
+const errs=[]; p.on('pageerror', e=>errs.push(e.message)); p.on('console', m=>{ if(m.type()==='error') errs.push(m.text()); });
+await p.goto(url); await p.waitForTimeout(1800);
+await p.evaluate(()=>document.querySelectorAll('[data-animar],.escalera-cuerpo').forEach(n=>n.classList.add('visible')));
+await p.waitForTimeout(1200);
+await p.screenshot({ path: out, fullPage: full });
+console.log('errores:', JSON.stringify(errs));
+await b.close();

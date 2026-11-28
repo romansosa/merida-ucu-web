@@ -1,0 +1,312 @@
+{
+ "_nota": "Posiciones del esquema del mapa (no a escala). Son coordenadas de dibujo en el viewBox, no datos. Los anillos y sectores siguen la definición de zonas/macrozonas.csv: Circuito Colonias, Anillo Periférico y sectores por rumbo desde la Plaza Grande con límites en las diagonales; fuera del Periférico, el norte se divide en la carretera a Progreso.",
+ "viewBox": [
+  -560,
+  -420,
+  960,
+  820
+ ],
+ "radios": {
+  "circuito": 92,
+  "periferico": 196,
+  "exterior": 360
+ },
+ "sectores": {
+  "Z01": {
+   "anillo": "centro"
+  },
+  "Z04": {
+   "anillo": "interior",
+   "desde": -45,
+   "hasta": 45
+  },
+  "Z03": {
+   "anillo": "interior",
+   "desde": 45,
+   "hasta": 135
+  },
+  "Z02": {
+   "anillo": "interior",
+   "desde": 135,
+   "hasta": 225
+  },
+  "Z05": {
+   "anillo": "interior",
+   "desde": 225,
+   "hasta": 315
+  },
+  "Z09": {
+   "anillo": "exterior",
+   "desde": -45,
+   "hasta": 45
+  },
+  "Z08": {
+   "anillo": "exterior",
+   "desde": 45,
+   "hasta": 90
+  },
+  "Z07": {
+   "anillo": "exterior",
+   "desde": 90,
+   "hasta": 135
+  },
+  "Z06": {
+   "anillo": "exterior",
+   "desde": 135,
+   "hasta": 225
+  },
+  "Z10": {
+   "anillo": "exterior",
+   "desde": 225,
+   "hasta": 315
+  }
+ },
+ "etiquetas": {
+  "Z01": [
+   26,
+   50
+  ],
+  "Z02": [
+   -142,
+   74
+  ],
+  "Z03": [
+   40,
+   -146
+  ],
+  "Z04": [
+   146,
+   0
+  ],
+  "Z05": [
+   0,
+   146
+  ],
+  "Z06": [
+   -262,
+   118
+  ],
+  "Z07": [
+   -108,
+   -188
+  ],
+  "Z08": [
+   128,
+   -262
+  ],
+  "Z09": [
+   282,
+   0
+  ],
+  "Z10": [
+   0,
+   282
+  ]
+ },
+ "paradas": {
+  "centro_c67": [
+   0,
+   0
+  ],
+  "zoologico_centenario": [
+   -44,
+   -14
+  ],
+  "hospital_ohoran": [
+   -82,
+   -10
+  ],
+  "upp": [
+   -120,
+   -2
+  ],
+  "atlantida": [
+   -165,
+   4
+  ],
+  "walmart_caucel": [
+   -230,
+   10
+  ],
+  "humanitas": [
+   -276,
+   20
+  ],
+  "bodega_aurrera_caucel": [
+   -314,
+   30
+  ],
+  "prepa10": [
+   -352,
+   40
+  ],
+  "sian_kaan_ii": [
+   -396,
+   96
+  ],
+  "enes": [
+   -424,
+   50
+  ],
+  "upy": [
+   -494,
+   58
+  ],
+  "campocielo": [
+   -150,
+   -350
+  ],
+  "uvm": [
+   -96,
+   -302
+  ],
+  "fi_uady": [
+   -58,
+   -246
+  ],
+  "colegio_montreal": [
+   -140,
+   -236
+  ],
+  "plaza_santa_monica": [
+   -214,
+   -318
+  ],
+  "san_antonio_ool_x19": [
+   -246,
+   -270
+  ],
+  "tecmilenio": [
+   -226,
+   -200
+  ],
+  "glorieta_santa_fe_norte": [
+   -264,
+   -116
+  ]
+ },
+ "nombres_cortos": {
+  "centro_c67": "Centro C-67",
+  "zoologico_centenario": "Centenario",
+  "hospital_ohoran": "O'Horán",
+  "upp": "UPP",
+  "atlantida": "Atlantida",
+  "walmart_caucel": "Walmart Caucel",
+  "humanitas": "Humanitas",
+  "bodega_aurrera_caucel": "Bodega Aurrera",
+  "prepa10": "Prepa 10",
+  "sian_kaan_ii": "Sian Kaan II",
+  "enes": "ENES",
+  "upy": "UPY",
+  "campocielo": "Campocielo",
+  "uvm": "UVM",
+  "fi_uady": "FI UADY",
+  "colegio_montreal": "Montreal",
+  "plaza_santa_monica": "Plaza Santa Monica",
+  "san_antonio_ool_x19": "San Antonio Ool x 19",
+  "tecmilenio": "Tecmilenio",
+  "glorieta_santa_fe_norte": "Glorieta Santa Fe"
+ },
+ "etq_paradas": {
+  "centro_c67": [
+   10,
+   22,
+   "start"
+  ],
+  "zoologico_centenario": [
+   0,
+   -16,
+   "middle"
+  ],
+  "hospital_ohoran": [
+   0,
+   26,
+   "middle"
+  ],
+  "upp": [
+   0,
+   -16,
+   "middle"
+  ],
+  "atlantida": [
+   0,
+   26,
+   "middle"
+  ],
+  "walmart_caucel": [
+   0,
+   -18,
+   "middle"
+  ],
+  "humanitas": [
+   6,
+   30,
+   "start"
+  ],
+  "bodega_aurrera_caucel": [
+   -6,
+   -18,
+   "middle"
+  ],
+  "prepa10": [
+   -6,
+   30,
+   "end"
+  ],
+  "sian_kaan_ii": [
+   0,
+   26,
+   "middle"
+  ],
+  "enes": [
+   0,
+   -18,
+   "middle"
+  ],
+  "upy": [
+   0,
+   -24,
+   "middle"
+  ],
+  "campocielo": [
+   12,
+   -6,
+   "start"
+  ],
+  "uvm": [
+   12,
+   -4,
+   "start"
+  ],
+  "fi_uady": [
+   12,
+   6,
+   "start"
+  ],
+  "colegio_montreal": [
+   0,
+   24,
+   "middle"
+  ],
+  "plaza_santa_monica": [
+   -12,
+   -4,
+   "end"
+  ],
+  "san_antonio_ool_x19": [
+   -12,
+   6,
+   "end"
+  ],
+  "tecmilenio": [
+   14,
+   6,
+   "start"
+  ],
+  "glorieta_santa_fe_norte": [
+   14,
+   6,
+   "start"
+  ]
+ }
+}

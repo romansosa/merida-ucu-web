@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Equipo 5 (GAFEROSHU), Universidad Politécnica de Yucatán: tiempos de traslado Mérida–Ucú y puntos de encuentro.">
+<meta name="referrer" content="no-referrer">
+<title>Mérida–Ucú</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<a class="saltar" href="#tu-zona" data-t="saltar"></a>
+
+<header class="barra" id="barra">
+  <a class="marca" href="#inicio" aria-label="Inicio">
+    <svg class="logo-proy" viewBox="0 0 150 150" aria-hidden="true"><path d="M14 120 C 50 120, 60 78, 96 70" fill="none" stroke="var(--r92)" stroke-width="14" stroke-linecap="round"/><path d="M14 30 C 50 30, 60 64, 96 70" fill="none" stroke="var(--r805)" stroke-width="14" stroke-linecap="round"/><circle cx="112" cy="70" r="28" fill="var(--r92)"/><circle cx="112" cy="70" r="15" fill="var(--papel)"/></svg>
+    <span class="marca-txt">Mérida–Ucú</span>
+  </a>
+  <nav aria-label="Secciones">
+    <a href="#tu-zona" data-t="nav_zona"></a>
+    <a href="#mapa" data-t="nav_mapa"></a>
+    <a href="#hallazgos" data-t="nav_hallazgos"></a>
+    <a href="#calculo" data-t="nav_calculo"></a>
+    <a href="#limites" data-t="nav_limites"></a>
+    <a href="#creditos" data-t="nav_creditos"></a>
+  </nav>
+  <div class="acciones">
+    <button type="button" id="btn-idioma" class="chip" data-t="btn_idioma" data-t-aria="btn_idioma_aria"></button>
+    <button type="button" id="btn-presentar" class="chip" data-t="btn_presentar" data-t-aria="btn_presentar_aria"></button>
+  </div>
+</header>
+
+<main id="contenido">
+
+<section id="inicio" class="sec portada" aria-labelledby="h-inicio">
+  <div class="portada-top">
+    <img src="upy.png" alt="Universidad Politécnica de Yucatán" class="logo-upy" width="160" height="104">
+    <p class="equipo" id="equipo"></p>
+  </div>
+  <h1 id="h-inicio"><span data-t="proyecto"></span><span class="sub-en" data-t="proyecto_en" lang="en"></span></h1>
+  <p class="problema" id="problema"></p>
+  <div class="gancho">
+    <p class="gancho-num"><span class="cifra" id="gancho-num" data-animar="contar"></span><button type="button" class="tag" data-fuente="R-GA-02"></button></p>
+    <p class="gancho-def" id="gancho-def"></p>
+    <p class="gancho-pob" id="gancho-pob"></p>
+  </div>
+  <figure class="escalera" aria-labelledby="esc-tit">
+    <figcaption><strong id="esc-tit"></strong> <button type="button" class="tag" data-fuente="R-RO-01"></button><span class="nota" id="esc-nota"></span></figcaption>
+    <div id="escalera" class="escalera-cuerpo"></div>
+  </figure>
+  <a class="cta" href="#tu-zona" data-t="cta_zona"></a>
+</section>
+
+<section id="tu-zona" class="sec" aria-labelledby="h-zona">
+  <h2 id="h-zona" data-t="zona_titulo"></h2>
+  <p class="intro" data-t="zona_intro"></p>
+  <div class="zona-layout">
+  <div class="selector">
+    <div class="buscador">
+      <label for="buscar" data-t="buscar_label"></label>
+      <input id="buscar" type="text" role="combobox" autocomplete="off" spellcheck="false"
+             aria-autocomplete="list" aria-expanded="false" aria-controls="sugerencias" aria-describedby="buscar-ayuda">
+      <ul id="sugerencias" role="listbox" hidden></ul>
+      <p id="buscar-ayuda" class="ayuda" data-t="buscar_ayuda"></p>
+    </div>
+    <div class="lista-zonas">
+      <h3 class="mini" data-t="lista_titulo"></h3>
+      <ul id="lista-zonas" class="zonas"></ul>
+    </div>
+  </div>
+  <div id="tarjetas" class="tarjetas"></div>
+  </div>
+  <p id="anuncio" class="sr" aria-live="polite"></p>
+</section>
+
+<section id="mapa" class="sec" aria-labelledby="h-mapa">
+  <h2 id="h-mapa" data-t="mapa_titulo"></h2>
+  <p class="intro" id="mapa-intro"></p>
+  <div class="mapa-envoltura">
+    <div class="mapa-scroll"><div id="mapa-svg" class="mapa"></div></div>
+    <div class="leyenda" id="leyenda"></div>
+  </div>
+  <p class="nota" data-t="mapa_escala"></p>
+</section>
+
+<section id="hallazgos" class="sec" aria-labelledby="h-hall">
+  <h2 id="h-hall" data-t="hall_titulo"></h2>
+  <p class="intro" data-t="hall_intro"></p>
+  <div id="hall" class="hall"></div>
+</section>
+
+<section id="calculo" class="sec" aria-labelledby="h-calc">
+  <h2 id="h-calc" data-t="calc_titulo"></h2>
+  <p class="intro" data-t="calc_intro"></p>
+  <ol class="pasos">
+    <li class="paso"><h3 data-t="c1_t"></h3><p data-t="c1_x"></p></li>
+    <li class="paso paso-ancho"><h3 data-t="c2_t"></h3><p data-t="c2_x"></p><div id="dijkstra"></div></li>
+    <li class="paso"><h3 data-t="c3_t"></h3><p data-t="c3_x"></p><div id="validacion"></div></li>
+    <li class="paso paso-ancho"><h3 data-t="c4_t"></h3><p data-t="c4_x"></p><div id="pam"></div></li>
+  </ol>
+</section>
+
+<section id="limites" class="sec limites" aria-labelledby="h-lim">
+  <h2 id="h-lim" data-t="lim_titulo"></h2>
+  <p class="intro" data-t="lim_intro"></p>
+  <ol id="lista-limites" class="lista-limites"></ol>
+</section>
+
+<section id="creditos" class="sec creditos" aria-labelledby="h-cred">
+  <h2 id="h-cred" data-t="cred_titulo"></h2>
+  <div class="cred-grid">
+    <div>
+      <h3 class="mini" data-t="cred_equipo"></h3>
+      <ul id="integrantes" class="integrantes"></ul>
+      <h3 class="mini" data-t="cred_asesor"></h3>
+      <p id="asesor"></p>
+      <p id="curso"></p>
+      <p class="nota" data-t="cred_datos"></p>
+      <p><span data-t="cred_repo"></span>: <a id="repo" href="#"></a></p>
+      <p class="nota" id="build"></p>
+    </div>
+    <figure class="qr"><div id="qr"></div><figcaption data-t="cred_qr"></figcaption><p class="url" id="url"></p></figure>
+  </div>
+</section>
+
+</main>
+
+<dialog id="fuente" aria-labelledby="fuente-tit">
+  <h2 id="fuente-tit"></h2>
+  <div id="fuente-cuerpo"></div>
+  <form method="dialog"><button class="chip" data-t="cerrar"></button></form>
+</dialog>
+<div id="stand-aviso" class="stand-aviso" hidden data-t="stand_aviso"></div>
+
+<noscript><p class="noscript">Esta página necesita JavaScript para mostrar los datos. / This page needs JavaScript to show the data.</p></noscript>
+<script src="data/datos.js"></script>
+<script src="textos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

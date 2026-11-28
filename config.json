@@ -1,0 +1,20 @@
+{
+  "site_url": "https://romansosa.github.io/merida-ucu-web/",
+  "repo_url": "https://github.com/romansosa/merida-ucu-web",
+  "equipo": "Equipo 5 (GAFEROSHU)",
+  "curso": "Integrative Project I (E-PINI-1)",
+  "grupo": "3B",
+  "programa": "TSU en Ciencia de Datos",
+  "institucion": "Universidad Politécnica de Yucatán",
+  "asesor": "Mtro. Omar Adrián Ortiz Monzón",
+  "integrantes": [
+    "Hugo Benjamín Balam Domínguez",
+    "Felipe de Jesús Parra Serralta",
+    "Gabriel Enrique Rojas Velázquez",
+    "Román Alonso Sosa Fiesco",
+    "Shermie Zacarías Absalón"
+  ],
+  "hora_limite": "07:00",
+  "hora_limite_fuente": "Hora de entrada del turno matutino; RESULTADOS.md, R-GA-02 (referencia oficial del 3B)",
+  "periodo": "septiembre–diciembre de 2026"
+}

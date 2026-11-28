@@ -1,0 +1,725 @@
+/* Página Mérida–Ucú. Sin servidor, sin almacenamiento, sin peticiones externas.
+   Toda cifra visible sale de window.DATOS (data/datos.js, generado por scripts/build_data.py). */
+(function () {
+  "use strict";
+  var D = window.DATOS, TX = window.TEXTOS;
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var params = new URLSearchParams(location.search);
+  var lang = params.get("lang") === "en" ? "en" : "es";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var estado = { actual: null, fijada: null };
+  var RUTAS = D.red.rutas.map(function (r) { return r.ruta; });
+  var DESTINO = D.red.paradas.filter(function (p) { return p.nivel === "destino"; })[0];
+  var LIMITE = D.meta.hora_limite_min;
+  var zonasPorCodigo = {};
+  D.zonas.forEach(function (z) { zonasPorCodigo[z.codigo] = z; });
+  var paradaPorId = {};
+  D.red.paradas.forEach(function (p) { paradaPorId[p.id] = p; });
+
+  /* ---------- utilidades ---------- */
+  function t(clave, p) {
+    var s = (TX[lang] && TX[lang][clave] !== undefined) ? TX[lang][clave] : TX.es[clave];
+    if (typeof s !== "string") return s;
+    p = Object.assign({ limite: D.meta.hora_limite, u: D.meta.umbral_celda }, p || {});
+    return s.replace(/\{(\w+)\}/g, function (m, k) { return p[k] !== undefined ? p[k] : m; });
+  }
+  function fmt(n, dec) {
+    if (n === null || n === undefined) return "";
+    return new Intl.NumberFormat(lang === "en" ? "en-US" : "es-MX", { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 }).format(n);
+  }
+  var SUF = function () { return lang === "en" ? "%" : "\u202f%"; };
+  function pct(n, dec) { return fmt(n, dec === undefined ? 1 : dec) + SUF(); }
+  function hora(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); return h + ":" + (m < 10 ? "0" : "") + m; }
+  function fecha(iso) {
+    return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
+  }
+  function el(tag, attrs, hijos) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === "texto") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else if (k === "clase") e.className = attrs[k];
+      else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    (hijos || []).forEach(function (h) { if (h) e.appendChild(typeof h === "string" ? document.createTextNode(h) : h); });
+    return e;
+  }
+  function s(tag, attrs) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs || {}) {
+      if (k === "texto") e.textContent = attrs[k];
+      else if (k === "clase") e.setAttribute("class", attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    return e;
+  }
+  function tag(id) { return el("button", { type: "button", clase: "tag", "data-fuente": id, texto: id }); }
+  function claseRuta(ruta) { return RUTAS.indexOf(ruta) === 0 ? "ca" : "cb"; }
+  function nombreZona(z) { return lang === "en" ? ((TX.en.zonas_nombre || {})[z.nombre] || z.nombre) : z.nombre; }
+  function norm(x) { return x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim(); }
+  function marcarFalta(txt) { return /\[FALTA/.test(String(txt)); }
+  function nombreParada(id) { var p = paradaPorId[id]; return p ? (p.corto || p.nombre) : id; }
+
+  /* ---------- grafo y Dijkstra (mismo armado que src/red.py, por corredor) ---------- */
+  function grafoCorredor(ruta) {
+    var adj = {};
+    function arista(a, b, w) { (adj[a] = adj[a] || []).push({ v: b, w: w }); adj[b] = adj[b] || []; }
+    var intervalo = D.red.rutas.filter(function (r) { return r.ruta === ruta; })[0].intervalo_min;
+    var espera = intervalo === null ? 0 : intervalo / 2;
+    var enRuta = {};
+    D.red.tramos.forEach(function (tr) {
+      if (tr.ruta !== ruta) return;
+      enRuta[tr.desde] = enRuta[tr.hasta] = true;
+      if (tr.tiempo_min === null) return;
+      arista(ruta + "@" + tr.desde, ruta + "@" + tr.hasta, tr.tiempo_min);
+    });
+    if (enRuta[DESTINO.id]) arista(ruta + "@" + DESTINO.id, "UPY", 0);
+    D.red.accesos.forEach(function (a) {
+      if (a.tiempo_min === null || !enRuta[a.paradero]) return;
+      arista(a.zona, ruta + "@" + a.paradero, a.tiempo_min + (a.incluye_espera ? 0 : espera));
+    });
+    return adj;
+  }
+  function dijkstra(adj, origen) {
+    var dist = {}, prev = {}, fijo = {}, pasos = [], heap = [];
+    function push(it) { heap.push(it); var i = heap.length - 1; while (i > 0) { var p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; var x = heap[p]; heap[p] = heap[i]; heap[i] = x; i = p; } }
+    function pop() {
+      var top = heap[0], last = heap.pop();
+      if (heap.length) { heap[0] = last; var i = 0; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; var x = heap[m]; heap[m] = heap[i]; heap[i] = x; i = m; } }
+      return top;
+    }
+    dist[origen] = 0; push([0, origen]);
+    while (heap.length) {
+      var it = pop(), d = it[0], u = it[1];
+      if (fijo[u]) continue;
+      fijo[u] = true;
+      pasos.push({ tipo: "fijar", nodo: u, d: d, cola: heap.slice().sort(function (a, b) { return a[0] - b[0]; }) });
+      if (u === "UPY") break;
+      (adj[u] || []).forEach(function (e) {
+        var nd = d + e.w;
+        if (dist[e.v] === undefined || nd < dist[e.v]) {
+          dist[e.v] = nd; prev[e.v] = u; push([nd, e.v]);
+          pasos.push({ tipo: "relajar", nodo: e.v, d: nd, cola: heap.slice().sort(function (a, b) { return a[0] - b[0]; }) });
+        }
+      });
+    }
+    var camino = [], x = "UPY";
+    if (dist.UPY !== undefined) { while (x !== undefined) { camino.unshift(x); x = prev[x]; } }
+    return { dist: dist, camino: camino, pasos: pasos };
+  }
+  function paradaDeVertice(v) { return v.indexOf("@") > 0 ? v.split("@")[1] : (v === "UPY" ? DESTINO.id : null); }
+  window.__dijkstraTg = function (zona, ruta) { return dijkstra(grafoCorredor(ruta), zona).dist.UPY; }; // usado por las pruebas
+
+  /* ---------- mapa esquemático ---------- */
+  var E = D.esquema;
+  function punto(r, ang) { var a = ang * Math.PI / 180; return [r * Math.cos(a), -r * Math.sin(a)]; }
+  function sectorPath(sec) {
+    var R = E.radios;
+    if (sec.anillo === "centro") return "M " + (-R.circuito) + " 0 A " + R.circuito + " " + R.circuito + " 0 1 0 " + R.circuito + " 0 A " + R.circuito + " " + R.circuito + " 0 1 0 " + (-R.circuito) + " 0 Z";
+    var r1 = sec.anillo === "interior" ? R.circuito : R.periferico, r2 = sec.anillo === "interior" ? R.periferico : R.exterior;
+    var a = punto(r2, sec.desde), b = punto(r2, sec.hasta), c = punto(r1, sec.hasta), d = punto(r1, sec.desde);
+    var large = (sec.hasta - sec.desde) > 180 ? 1 : 0;
+    return "M " + a + " A " + r2 + " " + r2 + " 0 " + large + " 0 " + b + " L " + c + " A " + r1 + " " + r1 + " 0 " + large + " 1 " + d + " Z";
+  }
+  function tramosCompartidos() {
+    var vistos = {}, comp = {};
+    D.red.tramos.forEach(function (tr) { var k = tr.desde + ">" + tr.hasta; (vistos[k] = vistos[k] || {})[tr.ruta] = true; });
+    for (var k in vistos) if (Object.keys(vistos[k]).length > 1) comp[k] = true;
+    return comp;
+  }
+  var COMP = tramosCompartidos();
+  function desplazar(a, b, off) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * off, ny = dx / L * off;
+    return [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny]];
+  }
+  function puntosPublicados() {
+    var set = {};
+    D.zonas.forEach(function (z) { if (z.punto) set[z.punto.paradero] = true; });
+    return set;
+  }
+  function dibujarMapa(cont, opts) {
+    opts = opts || {};
+    cont.innerHTML = "";
+    var vb = E.viewBox;
+    var svg = s("svg", { viewBox: vb.join(" "), role: opts.mini ? "img" : "group", "aria-label": t("mapa_titulo") });
+    var ref = { svg: svg, sectores: {}, etq: {}, paradas: {}, dist: {}, capaSel: null, rutas: [] };
+    var gS = s("g");
+    Object.keys(E.sectores).forEach(function (cod) {
+      var z = zonasPorCodigo[cod];
+      var p = s("path", { d: sectorPath(E.sectores[cod]), clase: "sector" });
+      if (!opts.mini && opts.alElegir) {
+        p.setAttribute("tabindex", "0"); p.setAttribute("role", "button");
+        p.setAttribute("aria-label", cod + " · " + nombreZona(z));
+        p.addEventListener("click", function () { opts.alElegir(cod); });
+        p.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); opts.alElegir(cod); } });
+      }
+      ref.sectores[cod] = p; gS.appendChild(p);
+    });
+    svg.appendChild(gS);
+    ["circuito", "periferico", "exterior"].forEach(function (k) { svg.appendChild(s("circle", { r: E.radios[k], clase: "anillo" })); });
+    var gR = s("g");
+    RUTAS.slice().reverse().forEach(function (ruta) {
+      D.red.tramos.forEach(function (tr) {
+        if (tr.ruta !== ruta) return;
+        var a = E.paradas[tr.desde], b = E.paradas[tr.hasta];
+        if (!a || !b) return;
+        var off = COMP[tr.desde + ">" + tr.hasta] ? (RUTAS.indexOf(ruta) === 0 ? -5 : 5) : 0;
+        var ab = desplazar(a, b, off);
+        var l = s("line", { x1: ab[0][0], y1: ab[0][1], x2: ab[1][0], y2: ab[1][1], clase: "ruta-l " + claseRuta(ruta) + (tr.tiempo_min === null ? " sin-tiempo" : "") });
+        l.dataset.ruta = ruta; l.dataset.desde = tr.desde; l.dataset.hasta = tr.hasta;
+        ref.rutas.push(l); gR.appendChild(l);
+      });
+    });
+    svg.appendChild(gR);
+    ref.capaSel = s("g"); svg.appendChild(ref.capaSel);
+    var pub = puntosPublicados(), gP = s("g");
+    var rutasDeParada = {};
+    D.red.tramos.forEach(function (tr) { [tr.desde, tr.hasta].forEach(function (p) { (rutasDeParada[p] = rutasDeParada[p] || {})[tr.ruta] = true; }); });
+    Object.keys(E.paradas).forEach(function (id) {
+      var c = E.paradas[id], rs = Object.keys(rutasDeParada[id] || {});
+      if (pub[id] && !opts.sinPuntos) gP.appendChild(s("circle", { cx: c[0], cy: c[1], r: 15, clase: "punto-m" }));
+      var g = s("g");
+      if (id === DESTINO.id) {
+        g.appendChild(s("circle", { cx: c[0], cy: c[1], r: 13, clase: "parada upy" }));
+      } else {
+        if (rs.indexOf(RUTAS[1]) >= 0) g.appendChild(s("rect", { x: c[0] - 6, y: c[1] - 6, width: 12, height: 12, clase: "parada" }));
+        if (rs.indexOf(RUTAS[0]) >= 0) g.appendChild(s("circle", { cx: c[0], cy: c[1], r: rs.length > 1 ? 4.5 : 6, clase: "parada" }));
+      }
+      ref.paradas[id] = g; gP.appendChild(g);
+      var lp = (E.etq_paradas || {})[id] || [10, -10, "start"];
+      var anchor = lp[2] || "start";
+      gP.appendChild(s("text", { x: c[0] + lp[0], y: c[1] + lp[1], "text-anchor": anchor, clase: "etq-p" + (opts.mini ? " chica" : ""), texto: nombreParada(id) }));
+      if (opts.distancias) { var dt = s("text", { x: c[0], y: c[1] + 24, "text-anchor": "middle", clase: "nodo-d" }); ref.dist[id] = dt; gP.appendChild(dt); }
+    });
+    svg.appendChild(gP);
+    Object.keys(E.etiquetas).forEach(function (cod) {
+      var c = E.etiquetas[cod];
+      var tx = s("text", { x: c[0], y: c[1], "text-anchor": "middle", clase: "etq-z", texto: cod });
+      ref.etq[cod] = tx; svg.appendChild(tx);
+    });
+    cont.appendChild(svg);
+    return ref;
+  }
+
+  /* ---------- mapa principal: selección y animación ---------- */
+  var MAPA = null, animacion = null;
+  function rutaDeZona(z, c) {
+    var r = dijkstra(grafoCorredor(c.ruta), z.codigo);
+    return r.camino.map(paradaDeVertice).filter(Boolean);
+  }
+  function resaltarMapa(cod) {
+    if (!MAPA) return;
+    Object.keys(MAPA.sectores).forEach(function (k) { MAPA.sectores[k].classList.toggle("activo", k === cod); MAPA.etq[k].classList.toggle("activo", k === cod); });
+    MAPA.capaSel.innerHTML = "";
+    if (animacion) cancelAnimationFrame(animacion);
+    var z = zonasPorCodigo[cod];
+    var usados = {};
+    var maxTg = Math.max.apply(null, D.zonas.reduce(function (a, zz) { return a.concat(zz.corredores.map(function (c) { return c.tg_min; })); }, []));
+    MAPA.rutas.forEach(function (l) { l.classList.toggle("tenue", !!z && z.corredores.length > 0); l.classList.remove("resalta"); });
+    if (!z || !z.corredores.length) return;
+    z.corredores.forEach(function (c, i) {
+      var paradas = rutaDeZona(z, c);
+      for (var j = 0; j + 1 < paradas.length; j++) usados[c.ruta + ":" + paradas[j] + ">" + paradas[j + 1]] = true;
+      var ini = E.etiquetas[cod], p0 = E.paradas[paradas[0]];
+      MAPA.capaSel.appendChild(s("line", { x1: ini[0], y1: ini[1], x2: p0[0], y2: p0[1], clase: "acceso-l" }));
+      var pts = paradas.map(function (p) { return E.paradas[p]; });
+      var ruta = s("polyline", { points: pts.map(function (p) { return p.join(","); }).join(" "), fill: "none", stroke: "none" });
+      MAPA.capaSel.appendChild(ruta);
+      var dot = s("circle", { r: 9, clase: "viajero" });
+      MAPA.capaSel.appendChild(dot);
+      var dur = Math.max(800, c.tg_min / maxTg * 4000), largo = ruta.getTotalLength(), t0 = null;
+      function paso(ts) {
+        if (t0 === null) t0 = ts;
+        var f = reduce ? 1 : Math.min(1, (ts - t0) / dur), pt = ruta.getPointAtLength(f * largo);
+        dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y);
+        if (f < 1) animacion = requestAnimationFrame(paso);
+      }
+      if (i === 0) animacion = requestAnimationFrame(paso); else { var pt = ruta.getPointAtLength(largo); dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); }
+    });
+    MAPA.rutas.forEach(function (l) {
+      if (usados[l.dataset.ruta + ":" + l.dataset.desde + ">" + l.dataset.hasta]) { l.classList.remove("tenue"); l.classList.add("resalta"); }
+    });
+  }
+
+  /* ---------- escalera de la portada ---------- */
+  function escala() {
+    var maxTg = 0;
+    D.zonas.forEach(function (z) { z.corredores.forEach(function (c) { maxTg = Math.max(maxTg, c.tg_min); }); });
+    var span = Math.ceil(maxTg / 30) * 30;
+    return { inicio: LIMITE - span, span: span };
+  }
+  function dibujarEscalera() {
+    var cont = document.getElementById("escalera"); cont.innerHTML = "";
+    var esc = escala(), filas = [];
+    D.zonas.forEach(function (z) {
+      if (!z.corredores.length) filas.push({ z: z, c: null, tg: Infinity });
+      z.corredores.forEach(function (c) { filas.push({ z: z, c: c, tg: c.tg_min }); });
+    });
+    filas.sort(function (a, b) { return a.tg - b.tg; });
+    filas.forEach(function (f) {
+      var etiqueta = f.z.codigo + (f.c ? " · " + f.c.ruta : "");
+      var b = el("button", { type: "button", clase: "esc-fila", "aria-pressed": "false", "data-zona": f.z.codigo,
+        "aria-label": etiqueta + ": " + (f.c ? fmt(f.c.tg_min) + " " + t("min") : t("sin_transporte", { hora: D.meta.hora_maps })),
+        onclick: function () { elegirZona(f.z.codigo, true); } });
+      var pista = el("span", { clase: "esc-pista" });
+      if (f.c) {
+        var barra = el("span", { clase: "esc-barra " + claseRuta(f.c.ruta), texto: fmt(f.c.tg_min) + " " + t("min") });
+        barra.style.width = (f.c.tg_min / esc.span * 100) + "%";
+        pista.appendChild(barra);
+      } else {
+        pista.appendChild(el("span", { clase: "esc-barra sin", texto: t("sin_transporte", { hora: D.meta.hora_maps }) }));
+      }
+      b.appendChild(el("span", { clase: "esc-etq", texto: etiqueta }));
+      b.appendChild(pista);
+      cont.appendChild(b);
+    });
+    var muro = el("div", { clase: "esc-muro", "aria-hidden": "true" }, [el("span", { texto: D.meta.hora_limite })]);
+    var pistaRef = cont.querySelector(".esc-pista");
+    cont.appendChild(muro);
+    var eje = el("div", { clase: "esc-eje", "aria-hidden": "true" });
+    for (var m = 0; m < esc.span; m += 30) { var sp = el("span", { texto: hora(esc.inicio + m) }); sp.style.left = (m / esc.span * 100) + "%"; eje.appendChild(sp); }
+    cont.appendChild(eje);
+    requestAnimationFrame(function () {
+      if (pistaRef) { var r = pistaRef.getBoundingClientRect(), rc = cont.getBoundingClientRect(); muro.style.left = "auto"; muro.style.right = (rc.right - r.right) + "px"; }
+    });
+  }
+
+  /* ---------- selector ---------- */
+  function dibujarLista() {
+    var ul = document.getElementById("lista-zonas"); ul.innerHTML = "";
+    D.zonas.forEach(function (z) {
+      var b = el("button", { type: "button", clase: "zona-btn", "aria-pressed": "false", "data-zona": z.codigo, onclick: function () { elegirZona(z.codigo, false); } },
+        [el("span", { clase: "cod", texto: z.codigo }), el("span", { clase: "nom", texto: nombreZona(z) }), el("span", { clase: "ej", texto: z.ejemplos.slice(0, 3).join(", ") })]);
+      ul.appendChild(el("li", {}, [b]));
+    });
+  }
+  var opciones = [];
+  function prepararBuscador() {
+    opciones = [];
+    D.zonas.forEach(function (z) {
+      opciones.push({ texto: z.codigo + " · " + nombreZona(z), zona: z.codigo, clave: norm(z.codigo + " " + z.nombre + " " + nombreZona(z)) });
+      z.ejemplos.forEach(function (c) { opciones.push({ texto: c, zona: z.codigo, clave: norm(c) }); });
+    });
+    var input = document.getElementById("buscar"), lista = document.getElementById("sugerencias"), activo = -1, actuales = [];
+    input.placeholder = t("buscar_ph");
+    function cerrar() { lista.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); activo = -1; }
+    function pintar() {
+      var q = norm(input.value); lista.innerHTML = "";
+      if (!q) { cerrar(); return; }
+      actuales = opciones.filter(function (o) { return o.clave.indexOf(q) >= 0; }).slice(0, 8);
+      if (!actuales.length) { lista.appendChild(el("li", { role: "option", "aria-disabled": "true", texto: t("buscar_vacio") })); }
+      actuales.forEach(function (o, i) {
+        lista.appendChild(el("li", { role: "option", id: "op-" + i, "aria-selected": "false", onmousedown: function (ev) { ev.preventDefault(); escoger(i); } },
+          [el("span", { texto: o.texto }), el("span", { clase: "z", texto: o.zona })]));
+      });
+      lista.hidden = false; input.setAttribute("aria-expanded", "true");
+    }
+    function marcar(i) {
+      var items = lista.querySelectorAll("[role=option][id]");
+      items.forEach(function (it, j) { it.setAttribute("aria-selected", j === i ? "true" : "false"); });
+      if (items[i]) { input.setAttribute("aria-activedescendant", items[i].id); items[i].scrollIntoView({ block: "nearest" }); }
+      activo = i;
+    }
+    function escoger(i) { var o = actuales[i]; if (!o) return; input.value = o.texto; cerrar(); elegirZona(o.zona, false); }
+    input.oninput = pintar;
+    input.onkeydown = function (ev) {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); if (lista.hidden) pintar(); marcar(Math.min(actuales.length - 1, activo + 1)); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); marcar(Math.max(0, activo - 1)); }
+      else if (ev.key === "Enter") { ev.preventDefault(); escoger(activo >= 0 ? activo : 0); }
+      else if (ev.key === "Escape") { cerrar(); }
+    };
+    input.onblur = function () { setTimeout(cerrar, 120); };
+  }
+
+  /* ---------- tarjeta de zona ---------- */
+  function lineaTiempo(c) {
+    var esc = escala(), cont = el("div", { clase: "linea-t" });
+    var pista = el("div", { clase: "lt-pista", role: "img",
+      "aria-label": t("acceso", { parada: c.acceso.nombre }) + ": " + fmt(c.acceso.tiempo_min) + " " + t("min") + "; " + t("trayecto", { ruta: c.ruta }) + ": " + fmt(c.trayecto_min) + " " + t("min") });
+    var x0 = (c.salida_min - esc.inicio) / esc.span * 100, wa = c.acceso.tiempo_min / esc.span * 100, wt = c.trayecto_min / esc.span * 100;
+    var sa = el("div", { clase: "lt-seg acceso", texto: fmt(c.acceso.tiempo_min) }); sa.style.left = x0 + "%"; sa.style.width = wa + "%";
+    var st = el("div", { clase: "lt-seg " + (claseRuta(c.ruta) === "ca" ? "red-a" : "red-b"), texto: fmt(c.trayecto_min) }); st.style.left = (x0 + wa) + "%"; st.style.width = wt + "%";
+    pista.appendChild(sa); pista.appendChild(st);
+    cont.appendChild(pista);
+    var ejes = el("div", { clase: "lt-ejes", "aria-hidden": "true" });
+    var e0 = el("span", { texto: hora(esc.inicio) }); e0.style.left = "0";
+    var e1 = el("b", { texto: c.hora_referencia }); e1.style.left = x0 + "%"; e1.style.transform = "translateX(-50%)";
+    var e2 = el("b", { texto: D.meta.hora_limite }); e2.style.right = "0";
+    if (x0 > 12) ejes.appendChild(e0);
+    ejes.appendChild(e1); ejes.appendChild(e2);
+    cont.appendChild(ejes);
+    cont.appendChild(el("p", { clase: "lt-leyenda" }, [
+      el("span", { texto: t("acceso", { parada: c.acceso.nombre }) + " · " + fmt(c.acceso.tiempo_min) + " " + t("min") + (c.acceso.incluye_espera ? " (" + t("acceso_espera") + ")" : "") }),
+      el("span", { texto: t("trayecto", { ruta: c.ruta }) + " · " + fmt(c.trayecto_min) + " " + t("min") })
+    ]));
+    return cont;
+  }
+  function iconoPunto() {
+    var svg = s("svg", { viewBox: "0 0 30 30", clase: "ico", "aria-hidden": "true" });
+    svg.appendChild(s("circle", { cx: 15, cy: 15, r: 12, fill: "none", stroke: "currentColor", "stroke-width": 3 }));
+    svg.appendChild(s("circle", { cx: 15, cy: 15, r: 5, fill: "currentColor" }));
+    return svg;
+  }
+  function tarjeta(z, fijada) {
+    var c0 = el("article", { clase: "tarjeta" + (fijada ? " fijada" : ""), "aria-label": z.codigo + " · " + nombreZona(z) });
+    c0.appendChild(el("div", { clase: "t-cab" }, [
+      el("div", {}, [el("h3", {}, [el("span", { clase: "cod", texto: z.codigo }), nombreZona(z)]), el("p", { clase: "t-ej", texto: z.ejemplos.join(", ") })])
+    ]));
+    if (z.sin_transporte) {
+      c0.appendChild(el("p", { clase: "aviso-z10" }, [t("sin_transporte", { hora: D.meta.hora_maps }) + " ", tag("R-RO-01")]));
+    }
+    z.corredores.forEach(function (c) {
+      var bloque = el("div", { clase: "corredor" });
+      bloque.appendChild(el("div", { clase: "tg" }, [el("span", { clase: "valor", texto: fmt(c.tg_min) }), el("span", { clase: "u", texto: t("min") }),
+        el("span", { clase: "ruta-pill " + claseRuta(c.ruta), texto: c.ruta }), tag("R-RO-01")]));
+      bloque.appendChild(el("p", { clase: "tg-label", texto: t("tg_label") + " " + t("por", { ruta: c.ruta }) }));
+      bloque.appendChild(el("p", { clase: "tg-aclara", texto: t("tg_aclara") }));
+      if (c.acceso.tiempo_min !== null && !marcarFalta(c.acceso.nombre)) bloque.appendChild(lineaTiempo(c));
+      else bloque.appendChild(el("p", { clase: "falta", texto: c.acceso.nombre }));
+      bloque.appendChild(el("div", { clase: "referencia" }, [
+        el("p", { clase: "rt", texto: t("referencia_titulo") }),
+        el("p", { clase: "rv", texto: t("referencia_texto", { hora: c.hora_referencia }) }),
+        el("p", { clase: "ra" }, [t("referencia_aviso", { mae: fmt(D.hallazgos.validacion.mae, 1) }) + " ", tag("R-GA-04")])
+      ]));
+      c0.appendChild(bloque);
+    });
+    if (!z.sin_transporte) {
+      if (z.punto) {
+        c0.appendChild(el("div", { clase: "punto" }, [iconoPunto(), el("div", {}, [el("p", { clase: "pt", texto: t("punto_titulo") }),
+          el("p", {}, [t("punto_texto", { parada: z.punto.nombre, ruta: z.punto.ruta, min: fmt(z.punto.minutos) }) + " ", tag("R-GA-05")])])]));
+      } else {
+        c0.appendChild(el("div", { clase: "punto sin" }, [iconoPunto(), el("div", {}, [el("p", { clase: "pt", texto: t("punto_titulo") }),
+          el("p", { clase: "pt-txt" }, [t("sin_punto") + " ", tag("R-GA-05")])])]));
+      }
+    }
+    var acc = el("div", { clase: "t-acc" });
+    acc.appendChild(el("button", { type: "button", clase: "chip", "aria-pressed": fijada ? "true" : "false", texto: fijada ? t("soltar") : t("fijar"),
+      onclick: function () { estado.fijada = fijada ? null : z.codigo; pintarTarjetas(); } }));
+    c0.appendChild(acc);
+    return c0;
+  }
+  function pintarTarjetas() {
+    var cont = document.getElementById("tarjetas"); cont.innerHTML = "";
+    var a = estado.actual && zonasPorCodigo[estado.actual], f = estado.fijada && zonasPorCodigo[estado.fijada];
+    cont.classList.toggle("dos", !!(f && a && f !== a));
+    if (!a && !f) { cont.appendChild(el("p", { clase: "vacio", texto: t("sin_zona") })); return; }
+    if (f) cont.appendChild(tarjeta(f, true));
+    if (a && a !== f) cont.appendChild(tarjeta(a, false));
+    if (f && (!a || a === f)) cont.appendChild(el("p", { clase: "comparar-ayuda", texto: t("comparar_ayuda") }));
+  }
+  function elegirZona(cod, desplazar) {
+    if (!zonasPorCodigo[cod]) return;
+    estado.actual = cod;
+    document.querySelectorAll("[data-zona]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.zona === cod ? "true" : "false"); });
+    pintarTarjetas();
+    resaltarMapa(cod);
+    var z = zonasPorCodigo[cod];
+    var detalle = z.sin_transporte ? t("sin_transporte", { hora: D.meta.hora_maps })
+      : z.corredores.map(function (c) { return t("anuncio_tg", { tg: fmt(c.tg_min), ruta: c.ruta }); }).join(" ");
+    document.getElementById("anuncio").textContent = t("anuncio_zona", { codigo: cod, nombre: nombreZona(z), detalle: detalle });
+    history.replaceState(null, "", location.pathname + location.search + "#" + cod.toLowerCase());
+    if (desplazar) document.getElementById(window.innerWidth < 860 ? "tarjetas" : "tu-zona").scrollIntoView({ behavior: (reduce || desplazar === "inmediato") ? "instant" : "smooth" });
+    var bz = document.querySelector('.zona-btn[aria-pressed="true"]'), lz = document.getElementById("lista-zonas");
+    if (bz && lz.scrollWidth > lz.clientWidth) lz.scrollLeft = bz.parentNode.offsetLeft - (lz.clientWidth - bz.offsetWidth) / 2;
+  }
+
+  /* ---------- hallazgos ---------- */
+  function contador(valor, dec, sufijo, clase) {
+    return el("span", { clase: "cifra " + (clase || ""), "data-animar": "contar", "data-valor": valor, "data-dec": dec, "data-suf": sufijo, texto: fmt(valor, dec) + sufijo });
+  }
+  function barra(etq, valor, max, txt, clase) {
+    var b = el("div", { clase: "bm-barra " + (clase || "") }); b.style.width = (valor / max * 100) + "%";
+    return el("div", { clase: "bm" }, [el("span", { texto: etq }), el("div", { clase: "bm-pista" }, [b]), el("span", { clase: "num", texto: txt })]);
+  }
+  function dibujarHallazgos() {
+    var H = D.hallazgos, cont = document.getElementById("hall"), suf = SUF();
+    cont.innerHTML = "";
+    var p = H.piloto, lt = H.llegadas_tarde;
+    var b1 = el("div", { clase: "bloque", "data-animar": "barras" }, [
+      el("h3", {}, [t("piloto_titulo") + " ", tag(p.id)]),
+      el("div", { clase: "stat" }, [contador(lt.pct, 1, suf, "morado"), el("span", {}, [t("gancho_def") + " ", tag(lt.id)])]),
+      el("div", { clase: "barras-min" }, [
+        barra(t("piloto_mediana"), p.mediana, p.p95, fmt(p.mediana, 1) + " " + t("min")),
+        barra(t("piloto_promedio"), p.promedio, p.p95, fmt(p.promedio, 1) + " " + t("min")),
+        barra("P" + D.meta.percentil, p.p95, p.p95, fmt(p.p95, 1) + " " + t("min"), "morado")
+      ]),
+      el("p", { texto: t("piloto_margen", { m: fmt(p.margen, 1), p: D.meta.percentil }) }),
+      el("p", { clase: "pob" }, [el("b", { texto: t("pob") + ": " }), t("piloto_pob", { total: fmt(lt.total), desde: fecha(lt.desde), hasta: fecha(lt.hasta) })])
+    ]);
+    var e = H.encuesta;
+    var b2 = el("div", { clase: "bloque", "data-animar": "barras" }, [el("h3", {}, [t("enc_titulo") + " ", tag(e.id)])]);
+    [["tarde", "enc_tarde", "morado"], ["punto", "enc_punto", "oro"], ["caminar", "enc_caminar", ""]].forEach(function (k) {
+      var v = e[k[0]];
+      if (v.pct === null) { b2.appendChild(el("p", { clase: "falta", texto: v.texto })); return; }
+      b2.appendChild(el("div", { clase: "stat" }, [contador(v.pct, 1, suf, k[2] === "morado" ? "morado" : ""), el("span", { texto: t(k[1]) + " (" + fmt(v.n) + " / " + fmt(v.base) + ")" })]));
+    });
+    b2.appendChild(el("p", { clase: "pob" }, [el("b", { texto: t("pob") + ": " }), t("enc_pob", { base: fmt(e.total.n) })]));
+    var pu = H.puntualidad_r92, rutaA = RUTAS[0];
+    var banda = el("div", { clase: "bm-pista rel", role: "img", "aria-label": t("punt_rango", { a: fmt(pu.desde), b: fmt(pu.hasta) }) });
+    var sombra = el("div", { clase: "bm-barra morado" }); sombra.style.position = "absolute"; sombra.style.left = pu.desde + "%"; sombra.style.width = (pu.hasta - pu.desde) + "%";
+    banda.appendChild(sombra);
+    var b3 = el("div", { clase: "bloque", "data-animar": "barras" }, [
+      el("h3", {}, [t("punt_titulo", { ruta: rutaA }) + " ", tag(pu.id)]),
+      el("p", { clase: "stat" }, [el("span", { clase: "cifra morado", texto: t("punt_rango", { a: fmt(pu.desde), b: fmt(pu.hasta) }) })]),
+      el("div", { clase: "bm" }, [el("span", { texto: fmt(0) + suf }), banda, el("span", { clase: "num", texto: fmt(100) + suf })]),
+      el("p", { clase: "pob" }, [el("b", { texto: t("pob") + ": " }), t("punt_def", { ruta: rutaA })])
+    ]);
+    var b4 = el("div", { clase: "bloque no-contra" }, [
+      el("h3", { texto: t("no_contradice_titulo", { a: pct(lt.pct), b: t("punt_rango", { a: fmt(pu.desde), b: fmt(pu.hasta) }) }) }),
+      el("p", { texto: t("no_contradice", { ruta: rutaA }) })
+    ]);
+    [b1, b2, b3, b4].forEach(function (b) { cont.appendChild(b); });
+  }
+
+  /* ---------- cómo lo calculamos ---------- */
+  var DK = { pasos: [], i: 0, timer: null, ref: null };
+  function dibujarDijkstra() {
+    var cont = document.getElementById("dijkstra"); cont.innerHTML = "";
+    var zonasConRed = D.zonas.filter(function (z) { return z.corredores.length; });
+    var selZ = el("select", { id: "dk-zona" }), selR = el("select", { id: "dk-ruta" });
+    zonasConRed.forEach(function (z) { selZ.appendChild(el("option", { value: z.codigo, texto: z.codigo + " · " + nombreZona(z) })); });
+    selZ.value = (estado.actual && zonasPorCodigo[estado.actual].corredores.length) ? estado.actual : zonasConRed[0].codigo;
+    function rutasZ() {
+      selR.innerHTML = "";
+      zonasPorCodigo[selZ.value].corredores.forEach(function (c) { selR.appendChild(el("option", { value: c.ruta, texto: c.ruta })); });
+    }
+    rutasZ();
+    var bPaso = el("button", { type: "button", clase: "chip", texto: t("dk_paso") });
+    var bPlay = el("button", { type: "button", clase: "chip", texto: t("dk_play"), "aria-pressed": "false" });
+    var bReset = el("button", { type: "button", clase: "chip", texto: t("dk_reset") });
+    cont.appendChild(el("div", { clase: "dk-ctl" }, [el("label", {}, [t("dk_zona"), selZ]), el("label", {}, [t("dk_ruta"), selR]), bPaso, bPlay, bReset]));
+    var mapaC = el("div", { clase: "mapa" }), estadoP = el("p", { clase: "dk-estado", "aria-live": "polite" }), colaUl = el("ul", { clase: "dk-lista" });
+    cont.appendChild(el("div", { clase: "dk-cuerpo" }, [mapaC, el("div", {}, [estadoP, el("h4", { clase: "mini", texto: t("dk_cola") }), colaUl])]));
+    function iniciar() {
+      parar();
+      var z = zonasPorCodigo[selZ.value];
+      DK.ref = dibujarMapa(mapaC, { mini: true, distancias: true, sinPuntos: true });
+      Object.keys(DK.ref.sectores).forEach(function (k) { DK.ref.sectores[k].classList.toggle("activo", k === z.codigo); });
+      DK.ref.rutas.forEach(function (l) { l.classList.toggle("tenue", l.dataset.ruta !== selR.value); });
+      DK.r = dijkstra(grafoCorredor(selR.value), z.codigo);
+      DK.pasos = DK.r.pasos; DK.i = 0; DK.tg = z.corredores.filter(function (c) { return c.ruta === selR.value; })[0].tg_min;
+      estadoP.textContent = t("dk_estado_ini"); colaUl.innerHTML = "";
+    }
+    function nombreV(v) { var p = paradaDeVertice(v); return p ? nombreParada(p) : v; }
+    function avanzar() {
+      if (DK.i >= DK.pasos.length) { parar(); return false; }
+      var st = DK.pasos[DK.i++], p = paradaDeVertice(st.nodo);
+      if (p && DK.ref.paradas[p]) {
+        DK.ref.paradas[p].querySelectorAll(".parada").forEach(function (n) { n.classList.toggle("fijado", st.tipo === "fijar"); n.classList.toggle("cola", st.tipo !== "fijar"); });
+        if (DK.ref.dist[p]) DK.ref.dist[p].textContent = fmt(st.d, st.d % 1 ? 2 : 0);
+      }
+      if (st.tipo === "fijar" && st.nodo === "UPY") {
+        estadoP.textContent = t("dk_estado_fin", { d: fmt(st.d, st.d % 1 ? 2 : 0) }) + (Math.abs(st.d - DK.tg) < 1e-6 ? "" : " ≠ " + fmt(DK.tg));
+        var cam = DK.r.camino.map(paradaDeVertice).filter(Boolean);
+        DK.ref.rutas.forEach(function (l) { for (var j = 0; j + 1 < cam.length; j++) if (l.dataset.ruta === selR.value && l.dataset.desde === cam[j] && l.dataset.hasta === cam[j + 1]) l.classList.add("resalta"); });
+      } else {
+        estadoP.textContent = t(st.tipo === "fijar" ? "dk_estado_pop" : "dk_estado_relax", { nodo: nombreV(st.nodo), d: fmt(st.d, st.d % 1 ? 2 : 0) });
+      }
+      colaUl.innerHTML = "";
+      st.cola.slice(0, 6).forEach(function (q, j) { colaUl.appendChild(el("li", { clase: j === 0 ? "top" : "" }, [el("span", { texto: nombreV(q[1]) }), el("span", { texto: fmt(q[0], q[0] % 1 ? 2 : 0) })])); });
+      return true;
+    }
+    function parar() { if (DK.timer) clearInterval(DK.timer); DK.timer = null; bPlay.textContent = t("dk_play"); bPlay.setAttribute("aria-pressed", "false"); }
+    bPaso.onclick = function () { parar(); avanzar(); };
+    bPlay.onclick = function () {
+      if (DK.timer) { parar(); return; }
+      if (DK.i >= DK.pasos.length) iniciar();
+      bPlay.textContent = t("dk_pausa"); bPlay.setAttribute("aria-pressed", "true");
+      DK.timer = setInterval(function () { if (!avanzar()) parar(); }, reduce ? 250 : 650);
+    };
+    bReset.onclick = iniciar;
+    selZ.onchange = function () { rutasZ(); iniciar(); };
+    selR.onchange = iniciar;
+    iniciar();
+  }
+  function dibujarValidacion() {
+    var V = D.hallazgos.validacion, cont = document.getElementById("validacion");
+    cont.innerHTML = "";
+    var pista = el("div", { clase: "bm-pista rel" });
+    var fill = el("div", { clase: "bm-barra morado" }); fill.style.width = (V.cobertura * 100) + "%";
+    var meta = el("div", { clase: "meta-l", title: t("val_meta") }); meta.style.left = (V.nominal * 100) + "%";
+    pista.appendChild(fill); pista.appendChild(meta);
+    cont.appendChild(el("div", { clase: "val-grid", "data-animar": "barras" }, [
+      el("div", { clase: "stat" }, [contador(V.mae, 1, " " + t("min")), el("span", {}, [t("val_mae") + " ", tag(V.id)])]),
+      el("div", { clase: "bm" }, [el("span", { texto: t("val_cob") }), pista, el("span", { clase: "num", texto: pct(V.cobertura * 100) })]),
+      el("div", { clase: "bm" }, [el("span", { texto: t("val_meta") }), el("div", { clase: "bm-pista" }, [(function () { var b = el("div", { clase: "bm-barra" }); b.style.width = (V.nominal * 100) + "%"; return b; })()]), el("span", { clase: "num", texto: pct(V.nominal * 100, 0) })]),
+      el("p", { clase: "nota", texto: t("val_evaluados", { e: fmt(V.evaluados), t: fmt(V.total) }) }),
+      el("p", { clase: "por-que", texto: t("val_por_que", { c: fmt(V.cobertura * 100, 1), n: fmt(V.nominal * 100) }) })
+    ]));
+  }
+  function dibujarPam() {
+    var P = D.hallazgos.pam, cont = document.getElementById("pam"); cont.innerHTML = "";
+    var rango = el("input", { type: "range", min: P.curva[0].k, max: P.curva[P.curva.length - 1].k, step: 1, value: P.k_elegido, id: "pam-k" });
+    var res = el("p", { clase: "pam-res", "aria-live": "polite" });
+    cont.appendChild(el("div", { clase: "pam-ctl" }, [el("label", { for: "pam-k", texto: t("pam_k") }), rango, tag(P.id)]));
+    cont.appendChild(res);
+    var mapaC = el("div", { clase: "mapa" }); cont.appendChild(mapaC);
+    var nota = el("p", { clase: "nota" }); cont.appendChild(nota);
+    function pintar() {
+      var k = +rango.value, fila = P.curva.filter(function (c) { return c.k === k; })[0];
+      var ref = dibujarMapa(mapaC, { mini: true, sinPuntos: true });
+      ref.rutas.forEach(function (l) { l.classList.add("tenue"); });
+      fila.puntos.forEach(function (id) {
+        var c = E.paradas[id]; if (!c) return;
+        ref.capaSel.appendChild(s("circle", { cx: c[0], cy: c[1], r: 18, clase: "punto-m" }));
+      });
+      if (k === P.k_elegido) {
+        D.zonas.forEach(function (z) {
+          if (!z.punto) return;
+          var a = E.etiquetas[z.codigo], b = E.paradas[z.punto.paradero];
+          ref.capaSel.appendChild(s("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], clase: "une" }));
+          ref.sectores[z.codigo].classList.add("activo");
+        });
+      }
+      res.textContent = t("pam_res", { k: fmt(k), min: fmt(fila.minutos, 1) }) + (fila.igual_optimo ? " " + t("pam_optimo") : "");
+      nota.textContent = k === P.k_elegido ? t("pam_elegido", { k: fmt(k) }) : "";
+    }
+    rango.oninput = pintar; pintar();
+  }
+
+  /* ---------- límites y créditos ---------- */
+  function dibujarLimites() {
+    var ol = document.getElementById("lista-limites"); ol.innerHTML = "";
+    var cods = D.zonas.map(function (z) { return z.codigo; });
+    t("lim").forEach(function (x) {
+      ol.appendChild(el("li", { texto: x.replace("{r805}", RUTAS[1]).replace("{r805}", RUTAS[1]).replace("{zonas}", cods[0] + "–" + cods[cods.length - 1]) }));
+    });
+  }
+  function dibujarCreditos() {
+    var C = D.config, ul = document.getElementById("integrantes"); ul.innerHTML = "";
+    C.integrantes.forEach(function (n) { ul.appendChild(el("li", { texto: n })); });
+    document.getElementById("asesor").textContent = C.asesor;
+    document.getElementById("curso").textContent = t("cred_curso", { curso: C.curso, grupo: C.grupo, programa: C.programa, institucion: C.institucion, periodo: C.periodo });
+    var a = document.getElementById("repo"); a.href = C.repo_url; a.textContent = C.repo_url;
+    document.getElementById("qr").innerHTML = D.qr_svg;
+    var q = document.querySelector("#qr svg"); if (q) { q.setAttribute("role", "img"); q.setAttribute("aria-label", C.site_url); }
+    document.getElementById("url").textContent = C.site_url;
+    document.getElementById("build").textContent = t("cred_build", { fecha: D.meta.generado, commit: D.meta.fuente_commit });
+    document.getElementById("equipo").textContent = C.equipo + " · " + C.grupo;
+  }
+
+  /* ---------- diálogo de fuente ---------- */
+  function abrirFuente(id) {
+    var r = D.resultados[id], dlg = document.getElementById("fuente");
+    document.getElementById("fuente-tit").textContent = t("fuente_titulo") + " · " + id;
+    var cuerpo = document.getElementById("fuente-cuerpo"); cuerpo.innerHTML = "";
+    if (!r) { cuerpo.appendChild(el("p", { clase: "falta", texto: "[FALTA: " + id + "]" })); }
+    else {
+      if (lang === "en") cuerpo.appendChild(el("p", { clase: "nota", texto: t("fuente_original") }));
+      var dl = el("dl", { lang: "es-MX" }, [el("dt", { texto: r.titulo })]);
+      [["fuente_def", "afirmacion"], ["fuente_cifra", "cifra"], ["fuente_lim", "limites"], ["fuente_script", "script"]].forEach(function (k) {
+        if (r[k[1]]) { dl.appendChild(el("dt", { texto: t(k[0]) })); dl.appendChild(el("dd", { texto: r[k[1]] })); }
+      });
+      cuerpo.appendChild(dl);
+    }
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  document.addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("[data-fuente]"); if (b) abrirFuente(b.dataset.fuente); });
+
+  /* ---------- narración al hacer scroll ---------- */
+  function animarContador(e) {
+    var v = +e.dataset.valor, dec = +e.dataset.dec, suf = e.dataset.suf || "", t0 = null, dur = 1100;
+    if (reduce) { e.textContent = fmt(v, dec) + suf; return; }
+    function f(ts) { if (t0 === null) t0 = ts; var p = Math.min(1, (ts - t0) / dur), q = 1 - Math.pow(1 - p, 3); e.textContent = fmt(v * q, dec) + suf; if (p < 1) requestAnimationFrame(f); }
+    requestAnimationFrame(f);
+  }
+  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function (ents) {
+    ents.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      en.target.classList.add("visible");
+      if (en.target.dataset.animar === "contar") animarContador(en.target);
+      en.target.querySelectorAll && en.target.querySelectorAll("[data-animar=contar]").forEach(animarContador);
+      io.unobserve(en.target);
+    });
+  }, { threshold: 0.3 }) : null;
+  function observar() {
+    document.querySelectorAll("[data-animar], .escalera-cuerpo").forEach(function (n) {
+      if (n.closest("[data-animar]") !== n && n.dataset.animar === "contar" && n.closest(".bloque, .val-grid")) return;
+      if (io) io.observe(n); else n.classList.add("visible");
+    });
+  }
+
+  /* ---------- modos ---------- */
+  function secciones() { return Array.prototype.slice.call(document.querySelectorAll("main > section")); }
+  function irSeccion(delta) {
+    var ss = secciones(), y = window.scrollY + 10, i = 0;
+    ss.forEach(function (sec, j) { if (sec.offsetTop <= y) i = j; });
+    var n = ss[Math.max(0, Math.min(ss.length - 1, i + delta))];
+    n.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+  }
+  function presentacion(on) {
+    document.documentElement.classList.toggle("presentacion", on);
+    document.getElementById("btn-presentar").setAttribute("aria-pressed", on ? "true" : "false");
+    setTimeout(dibujarEscalera, 50);
+  }
+  document.addEventListener("keydown", function (ev) {
+    var tgt = ev.target, escribiendo = tgt && (tgt.tagName === "INPUT" || tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA");
+    if (escribiendo || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === "p" || ev.key === "P") { presentacion(!document.documentElement.classList.contains("presentacion")); return; }
+    if (!document.documentElement.classList.contains("presentacion")) return;
+    if (["ArrowDown", "ArrowRight", "PageDown", " "].indexOf(ev.key) >= 0 && !(tgt && tgt.tagName === "BUTTON" && ev.key === " ")) { ev.preventDefault(); irSeccion(1); }
+    if (["ArrowUp", "ArrowLeft", "PageUp"].indexOf(ev.key) >= 0) { ev.preventDefault(); irSeccion(-1); }
+  });
+  var stand = { activo: params.get("modo") === "stand", idle: null, ciclo: null, i: 0 };
+  function standReiniciar() {
+    if (!stand.activo) return;
+    if (stand.ciclo) { clearInterval(stand.ciclo); stand.ciclo = null; document.getElementById("stand-aviso").hidden = true; }
+    clearTimeout(stand.idle);
+    stand.idle = setTimeout(function () {
+      document.getElementById("stand-aviso").hidden = false;
+      var cods = D.zonas.map(function (z) { return z.codigo; });
+      function sig() { elegirZona(cods[stand.i % cods.length], false); stand.i++; document.getElementById("mapa").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }
+      sig(); stand.ciclo = setInterval(sig, 6000);
+    }, 25000);
+  }
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach(function (ev) { document.addEventListener(ev, standReiniciar, { passive: true }); });
+
+  /* ---------- render completo ---------- */
+  function render() {
+    document.documentElement.lang = lang === "en" ? "en" : "es-MX";
+    document.title = t("titulo_doc");
+    document.querySelectorAll("[data-t]").forEach(function (n) { n.textContent = t(n.dataset.t); });
+    document.querySelectorAll("[data-t-aria]").forEach(function (n) { n.setAttribute("aria-label", t(n.dataset.tAria)); });
+    document.querySelector(".sub-en").setAttribute("lang", lang === "en" ? "es-MX" : "en");
+    document.getElementById("problema").textContent = t("problema");
+    var lt = D.hallazgos.llegadas_tarde, gn = document.getElementById("gancho-num");
+    gn.dataset.valor = lt.pct; gn.dataset.dec = 1; gn.dataset.suf = SUF(); gn.textContent = pct(lt.pct);
+    document.getElementById("gancho-def").textContent = t("gancho_def");
+    document.getElementById("gancho-pob").textContent = t("gancho_pob", { n: fmt(lt.n), total: fmt(lt.total), desde: fecha(lt.desde), hasta: fecha(lt.hasta) });
+    document.getElementById("esc-tit").textContent = t("escalera_titulo");
+    document.getElementById("esc-nota").textContent = t("escalera_nota");
+    document.querySelectorAll(".tag[data-fuente]").forEach(function (b) { b.textContent = b.dataset.fuente; b.setAttribute("aria-label", t("fuente_titulo") + " " + b.dataset.fuente); });
+    document.getElementById("mapa-intro").textContent = t("mapa_intro", { r92: RUTAS[0], r805: RUTAS[1] });
+    var ley = document.getElementById("leyenda"); ley.innerHTML = "";
+    function li(svgHijos, txt) { var sv = s("svg", { width: 46, height: 20, viewBox: "0 0 46 20", "aria-hidden": "true" }); svgHijos.forEach(function (h) { sv.appendChild(h); }); return el("div", { clase: "li" }, [sv, el("span", { texto: txt })]); }
+    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l ca" }), s("circle", { cx: 23, cy: 10, r: 5, clase: "parada" })], t("ley_r92", { ruta: RUTAS[0] })));
+    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l cb" }), s("rect", { x: 18, y: 5, width: 10, height: 10, clase: "parada" })], t("ley_r805", { ruta: RUTAS[1] })));
+    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "ruta-l cb sin-tiempo" })], t("ley_sin")));
+    ley.appendChild(li([s("circle", { cx: 23, cy: 10, r: 8, clase: "punto-m" })], t("ley_punto")));
+    ley.appendChild(li([s("line", { x1: 2, y1: 10, x2: 44, y2: 10, clase: "acceso-l" })], t("ley_acceso")));
+    ley.appendChild(el("p", { clase: "mapa-resumen" }, [tag("R-RO-01"), " ", tag("R-GA-05")]));
+    MAPA = dibujarMapa(document.getElementById("mapa-svg"), { alElegir: function (c) { elegirZona(c, false); } });
+    var msc = document.querySelector(".mapa-scroll"); if (msc && msc.scrollWidth > msc.clientWidth) msc.scrollLeft = 0;
+    dibujarEscalera(); dibujarLista(); prepararBuscador(); pintarTarjetas();
+    dibujarHallazgos(); dibujarDijkstra(); dibujarValidacion(); dibujarPam(); dibujarLimites(); dibujarCreditos();
+    var bl = document.getElementById("btn-idioma"); bl.textContent = t("btn_idioma"); bl.setAttribute("lang", lang === "en" ? "es-MX" : "en");
+    if (estado.actual) elegirZona(estado.actual, false);
+    observar();
+    if (D.faltan && D.faltan.length) console.warn("FALTA:", D.faltan);
+  }
+  document.getElementById("btn-idioma").onclick = function () {
+    lang = lang === "en" ? "es" : "en";
+    var q = new URLSearchParams(location.search); if (lang === "en") q.set("lang", "en"); else q.delete("lang");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    render();
+  };
+  document.getElementById("btn-presentar").onclick = function () { presentacion(!document.documentElement.classList.contains("presentacion")); };
+  function desdeHash() { var m = /^#z(\d{2})$/i.exec(location.hash); if (m) { elegirZona("Z" + m[1], "inmediato"); return true; } return false; }
+  window.addEventListener("hashchange", desdeHash);
+  window.addEventListener("resize", function () { clearTimeout(window.__rz); window.__rz = setTimeout(dibujarEscalera, 150); });
+  render();
+  if (params.get("modo") === "presentacion") presentacion(true);
+  desdeHash();
+  standReiniciar();
+})();
