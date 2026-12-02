@@ -291,3 +291,31 @@ html.presentacion .barra nav{display:none}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition:none !important;animation:none !important}
 }
+
+/* ---------- la búsqueda sobre el mapa ---------- */
+.cine{margin:0 0 1.6rem;background:#0A0E1A;color:#E8EEF9;border-radius:16px;padding:1rem 1rem .8rem;border:1px solid #1D2742}
+.cine-cab{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.cine-cab h4{margin:0;font:700 1.05rem var(--serif);color:#E8EEF9}
+.cine .chip{color:#E8EEF9;border-color:#6F86B8}
+.cine .chip:hover{background:#E8EEF9;color:#0A0E1A}
+.cine-lienzo{margin:.6rem 0 .3rem;border-radius:10px;overflow:hidden;background:#0D1322}
+.cine-lienzo svg{display:block;width:100%;height:auto;max-height:70vh}
+.cn-ctx{fill:#0F1628;stroke:#1A2440;stroke-width:1}
+.cn-zona{fill:#121A2E;stroke:#1F2B49;stroke-width:1.2}
+.cn-zona.cn-origen{fill:#18284A;stroke:#2E4A86}
+.cn-via{fill:none;stroke:#2A3556;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.cn-az{fill:none;stroke:#3DB4FF;stroke-width:4.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #2CA0FF)}
+.cn-vd{fill:none;stroke:#46FF93;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 7px #2BFF80)}
+.cn-o{fill:#46FF93;stroke:#0A0E1A;stroke-width:3;filter:drop-shadow(0 0 6px #2BFF80)}
+.cn-u{fill:#FF4B4B;stroke:#0A0E1A;stroke-width:3;filter:drop-shadow(0 0 6px #FF3B3B)}
+.cn-lleg .cn-u{animation:cn-pulso 1s ease-out 2}
+@keyframes cn-pulso{0%{r:9}50%{r:16}100%{r:9}}
+.cn-et{fill:#E8EEF9;font:700 15px var(--mono);paint-order:stroke;stroke:#0D1322;stroke-width:4px}
+.cine-pie{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;flex-wrap:wrap}
+.cine-reloj{margin:0;font:600 1.15rem var(--mono);font-variant-numeric:tabular-nums;color:#E8EEF9}
+.cine-ley{margin:0;font-size:.85rem;display:flex;gap:1rem;color:#C4D0E8}
+.cine-ley span::before{content:"";display:inline-block;width:1.4rem;height:.35rem;border-radius:3px;margin-right:.4rem;vertical-align:middle}
+.cine-ley .cine-az::before{background:#3DB4FF;box-shadow:0 0 6px #2CA0FF}
+.cine-ley .cine-vd::before{background:#46FF93;box-shadow:0 0 6px #2BFF80}
+.cine-fin{margin:.3rem 0 0;font-weight:600;color:#9BFFC4;min-height:1.4em}
+.cine .cine-nota{color:#B3C0DB;margin:.4rem 0 0}

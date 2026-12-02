@@ -503,6 +503,135 @@
     [b1, b2, b3, b4].forEach(function (b) { cont.appendChild(b); });
   }
 
+
+  /* ---------- la búsqueda sobre el mapa (animación) ---------- */
+  function crearCine() {
+    var M = D.mapa, api = { nodo: null, cargar: function () {} };
+    if (!M || !M.trazos) return api;
+    var fig = el("figure", { clase: "cine" });
+    var lienzo = el("div", { clase: "cine-lienzo" });
+    var reloj = el("p", { clase: "cine-reloj", "aria-hidden": "true" });
+    var fin = el("p", { clase: "cine-fin", "aria-live": "polite" });
+    var bRep = el("button", { type: "button", clase: "chip cine-btn", texto: t("cine_play") });
+    var leyenda = el("p", { clase: "cine-ley" }, [el("span", { clase: "cine-az", texto: t("cine_l_explorado") }), el("span", { clase: "cine-vd", texto: t("cine_l_ruta") })]);
+    fig.appendChild(el("div", { clase: "cine-cab" }, [el("h4", { texto: t("cine_titulo") }), bRep]));
+    fig.appendChild(lienzo);
+    fig.appendChild(el("div", { clase: "cine-pie" }, [reloj, leyenda]));
+    fig.appendChild(fin);
+    fig.appendChild(el("figcaption", { clase: "nota cine-nota", texto: t("cine_x") }));
+    api.nodo = fig;
+    var actual = null, raf = 0, jugo = false;
+    function pos(v) {
+      if (v === "UPY") return M.paradas[DESTINO.id];
+      if (v.indexOf("@") > 0) return M.paradas[v.split("@")[1]];
+      return M.etiquetas[v];
+    }
+    function geometria(u, v) {
+      if (u.indexOf("@") > 0 && v.indexOf("@") > 0) {
+        var k = u.split("@")[0] + "|" + u.split("@")[1] + "|" + v.split("@")[1];
+        if (M.trazos[k]) return M.trazos[k].split(" ").map(function (xy) { return xy.split(",").map(Number); });
+      }
+      var a = pos(u), b = pos(v);
+      return a && b ? [a, b] : null;
+    }
+    function dPath(pts) { return "M" + pts.map(function (q) { return q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("L"); }
+    function parar() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+    function cargar(zonaCod, ruta, jugar) {
+      parar(); actual = { z: zonaCod, r: ruta }; if (jugar) jugo = true;
+      var adj = grafoCorredor(ruta), res = dijkstra(adj, zonaCod), fd = {};
+      res.pasos.forEach(function (p) { if (p.tipo === "fijar") fd[p.nodo] = p.d; });
+      var Tg = fd.UPY;
+      var aristas = [], minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+      function caja(pts) { pts.forEach(function (q) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); miny = Math.min(miny, q[1]); maxy = Math.max(maxy, q[1]); }); }
+      Object.keys(fd).forEach(function (u) {
+        (adj[u] || []).forEach(function (e) {
+          if (!(e.w > 0) || fd[u] === undefined) return;
+          var g = geometria(u, e.v); if (!g) return;
+          caja(g); aristas.push({ u: u, v: e.v, w: e.w, t0: fd[u], g: g });
+        });
+      });
+      var cam = res.camino, tramosVerdes = [];
+      for (var j = 0; j + 1 < cam.length; j++) {
+        var ar = aristas.filter(function (a) { return a.u === cam[j] && a.v === cam[j + 1]; })[0];
+        if (ar) tramosVerdes.push(ar);
+      }
+      lienzo.innerHTML = "";
+      var pad = 46, w = Math.max(maxx - minx + 2 * pad, 300), h = Math.max(maxy - miny + 2 * pad, 220);
+      var asp = 1.55; if (w / h < asp) w = h * asp; else h = w / asp;
+      var cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+      var svg = s("svg", { viewBox: [cx - w / 2, cy - h / 2, w, h].join(" "), role: "img", "aria-label": t("cine_alt", { zona: zonaCod, ruta: ruta }), preserveAspectRatio: "xMidYMid meet" });
+      var gF = s("g");
+      Object.keys(M.zonas).forEach(function (c) { gF.appendChild(s("path", { d: M.zonas[c], clase: "cn-zona" + (c === zonaCod ? " cn-origen" : "") })); });
+      Object.keys(M.contexto || {}).forEach(function (c) { gF.appendChild(s("path", { d: M.contexto[c], clase: "cn-ctx" })); });
+      svg.appendChild(gF);
+      var gT = s("g"); Object.keys(M.trazos).forEach(function (k) { if (k.indexOf(ruta + "|") === 0) gT.appendChild(s("polyline", { points: M.trazos[k], clase: "cn-via" })); });
+      svg.appendChild(gT);
+      var gA = s("g"), nodos = [];
+      aristas.forEach(function (a) {
+        var pth = s("path", { d: dPath(a.g), clase: "cn-az" });
+        gA.appendChild(pth);
+        var L = pth.getTotalLength ? pth.getTotalLength() : 1;
+        pth.style.strokeDasharray = L; pth.style.strokeDashoffset = L; a.el = pth; a.L = L;
+      });
+      svg.appendChild(gA);
+      var gV = s("g"), tot = 0;
+      tramosVerdes.forEach(function (a) {
+        var pth = s("path", { d: dPath(a.g), clase: "cn-vd" }); gV.appendChild(pth);
+        var L = pth.getTotalLength ? pth.getTotalLength() : 1; a.v_el = pth; a.vL = L; a.vo = tot; tot += L;
+        pth.style.strokeDasharray = L; pth.style.strokeDashoffset = L;
+      });
+      svg.appendChild(gV);
+      var o = pos(zonaCod), u = pos("UPY");
+      var cO = s("circle", { cx: o[0], cy: o[1], r: 9, clase: "cn-o" }), cU = s("circle", { cx: u[0], cy: u[1], r: 9, clase: "cn-u" });
+      svg.appendChild(cO); svg.appendChild(cU);
+      var tz = s("text", { x: o[0] + 14, y: o[1] - 12, clase: "cn-et" }); tz.textContent = zonaCod; svg.appendChild(tz);
+      var tu = s("text", { x: u[0] - 14, y: u[1] - 14, clase: "cn-et", "text-anchor": "end" }); tu.textContent = "UPY"; svg.appendChild(tu);
+      lienzo.appendChild(svg);
+      function pintar(tm, vd) {
+        aristas.forEach(function (a) {
+          var f = Math.max(0, Math.min(1, (tm - a.t0) / a.w));
+          a.el.style.strokeDashoffset = a.L * (1 - f);
+        });
+        reloj.textContent = t("cine_reloj", { m: Math.round(Math.min(tm, Tg)) });
+        tramosVerdes.forEach(function (a) {
+          var f = Math.max(0, Math.min(1, (vd * tot - a.vo) / a.vL));
+          a.v_el.style.strokeDashoffset = a.vL * (1 - f);
+        });
+        svg.classList.toggle("cn-lleg", vd >= 1);
+      }
+      function final() {
+        pintar(Tg, 1);
+        fin.textContent = t("cine_fin", { d: fmt(Tg, Tg % 1 ? 1 : 0) });
+        bRep.textContent = t("cine_replay");
+      }
+      fin.textContent = ""; bRep.textContent = t("cine_play");
+      pintar(0, 0);
+      if (!jugar) return;
+      if (reduce) { final(); return; }
+      var durA = Math.max(4000, Math.min(9000, Tg * 85)), durB = 500, durC = 1800, t0 = null;
+      function cuadro(ts) {
+        if (t0 === null) t0 = ts;
+        var e = ts - t0;
+        if (e < durA) pintar(Tg * (e / durA), 0);
+        else if (e < durA + durB) pintar(Tg, 0);
+        else if (e < durA + durB + durC) { var q = (e - durA - durB) / durC; pintar(Tg, q * q * (3 - 2 * q)); }
+        else { final(); raf = 0; return; }
+        raf = requestAnimationFrame(cuadro);
+      }
+      raf = requestAnimationFrame(cuadro);
+    }
+    bRep.onclick = function () { if (actual) cargar(actual.z, actual.r, true); };
+    api.cargar = cargar;
+    api.vigilar = function () {
+      if (!("IntersectionObserver" in window)) return;
+      var io = new IntersectionObserver(function (en) {
+        if (en[0].isIntersecting && !jugo && actual) { jugo = true; cargar(actual.z, actual.r, true); io.disconnect(); }
+      }, { threshold: 0.5 });
+      io.observe(fig);
+    };
+    return api;
+  }
+
   /* ---------- cómo lo calculamos ---------- */
   var DK = { pasos: [], i: 0, timer: null, ref: null };
   function dibujarDijkstra() {
@@ -520,6 +649,9 @@
     var bPlay = el("button", { type: "button", clase: "chip", texto: t("dk_play"), "aria-pressed": "false" });
     var bReset = el("button", { type: "button", clase: "chip", texto: t("dk_reset") });
     cont.appendChild(el("div", { clase: "dk-ctl" }, [el("label", {}, [t("dk_zona"), selZ]), el("label", {}, [t("dk_ruta"), selR]), bPaso, bPlay, bReset]));
+    if (DK.cine && DK.cine.cancelar) DK.cine.cancelar();
+    var cine = crearCine(); DK.cine = cine;
+    if (cine.nodo) cont.appendChild(cine.nodo);
     var mapaC = el("div", { clase: "mapa" }), estadoP = el("p", { clase: "dk-estado", "aria-live": "polite" }), colaUl = el("ul", { clase: "dk-lista" });
     cont.appendChild(el("div", { clase: "dk-cuerpo" }, [mapaC, el("div", {}, [estadoP, el("h4", { clase: "mini", texto: t("dk_cola") }), colaUl])]));
     function iniciar() {
@@ -532,6 +664,7 @@
       DK.pasos = DK.r.pasos; DK.i = 0; DK.tg = z.corredores.filter(function (c) { return c.ruta === selR.value; })[0].tg_min;
       estadoP.textContent = t("dk_estado_ini"); colaUl.innerHTML = "";
     }
+    function cargarCine(jugar) { if (cine.nodo && selR.value) cine.cargar(selZ.value, selR.value, jugar); }
     function nombreV(v) { var p = paradaDeVertice(v); return p ? nombreParada(p) : v; }
     function avanzar() {
       if (DK.i >= DK.pasos.length) { parar(); return false; }
@@ -560,9 +693,10 @@
       DK.timer = setInterval(function () { if (!avanzar()) parar(); }, reduce ? 250 : 650);
     };
     bReset.onclick = iniciar;
-    selZ.onchange = function () { rutasZ(); iniciar(); };
-    selR.onchange = iniciar;
+    selZ.onchange = function () { rutasZ(); iniciar(); cargarCine(true); };
+    selR.onchange = function () { iniciar(); cargarCine(true); };
     iniciar();
+    cargarCine(false); if (cine.vigilar) cine.vigilar();
   }
   function dibujarValidacion() {
     var V = D.hallazgos.validacion, cont = document.getElementById("validacion");
