@@ -641,6 +641,227 @@
     return api;
   }
 
+  /* ---------- la búsqueda sobre las calles reales (ilustración) ---------- */
+  var CALLES = { cargando: false, cola: [], g: null };
+  window.__CALLES_OK = true;
+  function cargarCalles(ok, mal) {
+    if (window.__CALLES) { ok(); return; }
+    CALLES.cola.push(ok);
+    if (CALLES.cargando) return;
+    CALLES.cargando = true;
+    var sc = document.createElement("script"); sc.src = "data/calles.js";
+    sc.onload = function () { var q = CALLES.cola; CALLES.cola = []; q.forEach(function (f) { f(); }); };
+    sc.onerror = function () { CALLES.cargando = false; CALLES.cola = []; mal(); };
+    document.head.appendChild(sc);
+  }
+  function grafoCalles() {
+    if (CALLES.g) return CALLES.g;
+    var C = window.__CALLES, N = C.nodos.length / 2, E = C.u.length, COS = Math.cos(21 * Math.PI / 180);
+    var X = new Float32Array(N), Y = new Float32Array(N), i;
+    for (i = 0; i < N; i++) { X[i] = C.nodos[2 * i] * COS; Y[i] = C.nodos[2 * i + 1]; }
+    var w = new Float32Array(E), grado = new Int32Array(N + 1);
+    for (i = 0; i < E; i++) {
+      w[i] = C.len[i] / (C.vel[C.cls[i] >> 1] / 3.6) / 60;
+      grado[C.u[i] + 1]++; if (!(C.cls[i] & 1)) grado[C.v[i] + 1]++;
+    }
+    for (i = 0; i < N; i++) grado[i + 1] += grado[i];
+    var pos = grado.slice(0, N), a = new Int32Array(grado[N]), ae = new Int32Array(grado[N]);
+    for (i = 0; i < E; i++) {
+      a[pos[C.u[i]]] = C.v[i]; ae[pos[C.u[i]]++] = i;
+      if (!(C.cls[i] & 1)) { a[pos[C.v[i]]] = C.u[i]; ae[pos[C.v[i]]++] = i; }
+    }
+    CALLES.g = { C: C, N: N, E: E, X: X, Y: Y, w: w, ini: grado, a: a, ae: ae, COS: COS };
+    return CALLES.g;
+  }
+  function dijkstraCalles(G, origen, destino) {
+    var dist = new Float32Array(G.N).fill(Infinity), prev = new Int32Array(G.N).fill(-1), prevE = new Int32Array(G.N).fill(-1);
+    var fijo = new Uint8Array(G.N), orden = [], hd = [], hn = [];
+    function push(d, n) { hd.push(d); hn.push(n); var i = hd.length - 1; while (i > 0) { var p = (i - 1) >> 1; if (hd[p] <= hd[i]) break; var x = hd[p]; hd[p] = hd[i]; hd[i] = x; x = hn[p]; hn[p] = hn[i]; hn[i] = x; i = p; } }
+    function pop() {
+      var d = hd[0], n = hn[0], ld = hd.pop(), ln = hn.pop();
+      if (hd.length) { hd[0] = ld; hn[0] = ln; var i = 0; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < hd.length && hd[l] < hd[m]) m = l; if (r < hd.length && hd[r] < hd[m]) m = r; if (m === i) break; var x = hd[m]; hd[m] = hd[i]; hd[i] = x; x = hn[m]; hn[m] = hn[i]; hn[i] = x; i = m; } }
+      return [d, n];
+    }
+    dist[origen] = 0; push(0, origen);
+    while (hd.length) {
+      var it = pop(), d = it[0], u = it[1];
+      if (fijo[u]) continue;
+      fijo[u] = 1; orden.push(u);
+      if (u === destino) break;
+      for (var k = G.ini[u]; k < G.ini[u + 1]; k++) {
+        var v = G.a[k], nd = d + G.w[G.ae[k]];
+        if (nd < dist[v]) { dist[v] = nd; prev[v] = u; prevE[v] = G.ae[k]; push(nd, v); }
+      }
+    }
+    return { dist: dist, prev: prev, prevE: prevE, orden: orden, fijo: fijo, Tg: dist[destino] };
+  }
+  function crearCalles(zonaIni) {
+    var api = { nodo: null, vigilar: function () {} };
+    if (!window.__CALLES_OK) return api;
+    var CODS = ["Z01", "Z02", "Z03", "Z04", "Z05", "Z06", "Z07", "Z08", "Z09", "Z10", "Z11", "Z12"];
+    function nombreCod(c) { var z = zonasPorCodigo[c]; return z ? nombreZona(z) : (c === "Z11" ? "Umán" : "Kanasín"); }
+    var fig = el("figure", { clase: "cine cine-calles" });
+    var selZ = el("select", { "aria-label": t("calles_zona") });
+    CODS.forEach(function (c) { selZ.appendChild(el("option", { value: c, texto: c + " · " + nombreCod(c) })); });
+    selZ.value = CODS.indexOf(zonaIni) >= 0 ? zonaIni : "Z01";
+    var bRep = el("button", { type: "button", clase: "chip cine-btn", texto: t("cine_play") });
+    var cv = el("canvas", { width: 1200, height: 900, role: "img", "aria-label": t("calles_alt") });
+    var reloj = el("p", { clase: "cine-reloj", "aria-hidden": "true" });
+    var fin = el("p", { clase: "cine-fin", "aria-live": "polite" });
+    var leyenda = el("p", { clase: "cine-ley" }, [el("span", { clase: "cine-az", texto: t("cine_l_explorado") }), el("span", { clase: "cine-vd", texto: t("cine_l_ruta") })]);
+    fig.appendChild(el("div", { clase: "cine-cab" }, [el("h4", { texto: t("calles_titulo") }), el("label", { clase: "cine-sel" }, [t("dk_zona") + " ", selZ]), bRep]));
+    fig.appendChild(el("div", { clase: "cine-lienzo cine-cv" }, [cv]));
+    fig.appendChild(el("div", { clase: "cine-pie" }, [reloj, leyenda]));
+    fig.appendChild(fin);
+    var nota = el("figcaption", { clase: "nota cine-nota" }); fig.appendChild(nota);
+    api.nodo = fig;
+    var W = 1200, H = 900, ctx = cv.getContext("2d"), raf = 0, jugo = false, esc = null;
+    var capaB = document.createElement("canvas"), capaE = document.createElement("canvas");
+    capaB.width = capaE.width = W; capaB.height = capaE.height = H;
+    var cB = capaB.getContext("2d"), cE = capaE.getContext("2d");
+    function parar() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+    function cargar(jugar) {
+      parar();
+      var G = grafoCalles(), C = G.C, zona = selZ.value, o = C.origen[zona], d = C.upy;
+      nota.textContent = t("calles_nota", { fecha: fecha(C.fecha) });
+      var R = dijkstraCalles(G, o, d), Tg = R.Tg;
+      // encuadre: todo lo explorado más el origen y la UPY
+      var minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      R.orden.forEach(function (n) { minx = Math.min(minx, G.X[n]); maxx = Math.max(maxx, G.X[n]); miny = Math.min(miny, G.Y[n]); maxy = Math.max(maxy, G.Y[n]); });
+      var padx = (maxx - minx) * 0.05 + 40, pady = (maxy - miny) * 0.05 + 40;
+      minx -= padx; maxx += padx; miny -= pady; maxy += pady;
+      var esca = Math.min(W / (maxx - minx), H / (maxy - miny));
+      var ox = (W - (maxx - minx) * esca) / 2 - minx * esca, oy = (H - (maxy - miny) * esca) / 2 - miny * esca;
+      function px(n) { return G.X[n] * esca + ox; }
+      function py(n) { return G.Y[n] * esca + oy; }
+      // puntos de cada tramo, orientados de a hacia b
+      function puntos(e, a) {
+        var u = C.u[e], v = C.v[e], mid = C.geo[e] || [], pts = [[px(u), py(u)]], i, COS = G.COS;
+        for (i = 0; i < mid.length; i += 2) pts.push([mid[i] * COS * esca + ox, mid[i + 1] * esca + oy]);
+        pts.push([px(v), py(v)]);
+        return a === u ? pts : pts.reverse();
+      }
+      // capa de fondo: todas las calles, tenues
+      cB.clearRect(0, 0, W, H); cB.fillStyle = "#0A0E1A"; cB.fillRect(0, 0, W, H);
+      cB.lineCap = "round"; cB.lineJoin = "round";
+      [[[0, 6, 7, 11, 8, 9, 10], "#1B2642", 0.8], [[1, 2, 4], "#243357", 1.1], [[3, 5], "#33477A", 1.6]].forEach(function (g) {
+        cB.beginPath(); cB.strokeStyle = g[1]; cB.lineWidth = g[2];
+        for (var e = 0; e < G.E; e++) {
+          if (g[0].indexOf(C.cls[e] >> 1) < 0) continue;
+          var pts = puntos(e, C.u[e]);
+          cB.moveTo(pts[0][0], pts[0][1]);
+          for (var j = 1; j < pts.length; j++) cB.lineTo(pts[j][0], pts[j][1]);
+        }
+        cB.stroke();
+      });
+      // tramos explorados, en el orden en que Dijkstra los toca
+      var ex = [], visto = new Uint8Array(G.E);
+      R.orden.forEach(function (n) {
+        for (var k = G.ini[n]; k < G.ini[n + 1]; k++) {
+          var e = G.ae[k]; if (visto[e]) continue; visto[e] = 1;
+          ex.push({ e: e, a: n, t0: R.dist[n], w: G.w[e], f: 0, pts: null, cum: null, L: 0 });
+        }
+      });
+      function prep(x) {
+        x.pts = puntos(x.e, x.a); x.cum = [0];
+        for (var i = 1; i < x.pts.length; i++) x.cum.push(x.cum[i - 1] + Math.hypot(x.pts[i][0] - x.pts[i - 1][0], x.pts[i][1] - x.pts[i - 1][1]));
+        x.L = x.cum[x.cum.length - 1];
+      }
+      function tramo(pts, cum, L, f0, f1) {
+        var s0 = f0 * L, s1 = f1 * L, out = [], i;
+        function en(sv) { for (var j = 1; j < pts.length; j++) if (sv <= cum[j] || j === pts.length - 1) { var d = cum[j] - cum[j - 1], q = d > 0 ? (sv - cum[j - 1]) / d : 0; return [pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * q, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * q]; } return pts[pts.length - 1]; }
+        out.push(en(s0));
+        for (i = 1; i < pts.length - 1; i++) if (cum[i] > s0 && cum[i] < s1) out.push(pts[i]);
+        out.push(en(s1));
+        return out;
+      }
+      function trazar(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); c.stroke(); }
+      cE.clearRect(0, 0, W, H); cE.lineCap = "round"; cE.lineJoin = "round";
+      var activos = [], ptr = 0;
+      function avanzarExplorado(tm) {
+        while (ptr < ex.length && ex[ptr].t0 <= tm) { prep(ex[ptr]); activos.push(ex[ptr]); ptr++; }
+        var quedan = [];
+        activos.forEach(function (x) {
+          var f = x.w > 0 ? Math.min(1, (tm - x.t0) / x.w) : 1;
+          if (f > x.f) {
+            var seg = tramo(x.pts, x.cum, x.L, x.f, f);
+            cE.strokeStyle = "rgba(40,140,255,.07)"; cE.lineWidth = 5; trazar(cE, seg);
+            cE.strokeStyle = "#2F8FFF"; cE.lineWidth = 1.5; trazar(cE, seg);
+            x.f = f;
+          }
+          if (x.f < 1) quedan.push(x);
+        });
+        activos = quedan;
+      }
+      // ruta mínima (de la UPY hacia atrás)
+      var cam = [], n = d, km = 0;
+      while (n !== o && n >= 0) { var e = R.prevE[n], a = R.prev[n]; cam.unshift({ e: e, a: a }); km += C.len[e] / 1000; n = a; }
+      var verde = cam.map(function (x) { var q = { pts: puntos(x.e, x.a) }; q.cum = [0]; for (var i = 1; i < q.pts.length; i++) q.cum.push(q.cum[i - 1] + Math.hypot(q.pts[i][0] - q.pts[i - 1][0], q.pts[i][1] - q.pts[i - 1][1])); q.L = q.cum[q.cum.length - 1]; return q; });
+      var totV = verde.reduce(function (s0, q) { return s0 + q.L; }, 0);
+      function pintarVerde(c, vd) {
+        var rec = vd * totV, acc = 0;
+        c.lineCap = "round"; c.lineJoin = "round";
+        [["rgba(70,255,147,.30)", 12], ["#46FF93", 3.6]].forEach(function (est) {
+          c.strokeStyle = est[0]; c.lineWidth = est[1]; acc = 0;
+          verde.forEach(function (q) {
+            if (acc >= rec) return;
+            var f = Math.min(1, (rec - acc) / q.L); if (q.L > 0) trazar(c, f >= 1 ? q.pts : tramo(q.pts, q.cum, q.L, 0, f)); acc += q.L;
+          });
+        });
+      }
+      function marcas() {
+        var o2 = [px(o), py(o)], u2 = [px(d), py(d)];
+        [[o2, "#46FF93", zona], [u2, "#FF4B4B", "UPY"]].forEach(function (m) {
+          ctx.shadowColor = m[1]; ctx.shadowBlur = 14; ctx.fillStyle = m[1]; ctx.strokeStyle = "#0A0E1A"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(m[0][0], m[0][1], 10, 0, 6.2832); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+          ctx.font = "700 24px ui-monospace, Menlo, Consolas, monospace"; ctx.textAlign = "left"; ctx.lineWidth = 5; ctx.strokeStyle = "#0A0E1A"; ctx.fillStyle = "#E8EEF9";
+          ctx.strokeText(m[2], m[0][0] + 16, m[0][1] - 14); ctx.fillText(m[2], m[0][0] + 16, m[0][1] - 14);
+        });
+      }
+      function cuadro(tm, vd) {
+        avanzarExplorado(tm);
+        ctx.clearRect(0, 0, W, H); ctx.drawImage(capaB, 0, 0); ctx.drawImage(capaE, 0, 0);
+        if (vd > 0) pintarVerde(ctx, vd);
+        marcas();
+        reloj.textContent = t("calles_reloj", { m: Math.round(Math.min(tm, Tg)) });
+      }
+      function final() {
+        cuadro(Tg + 1, 1);
+        fin.textContent = t("calles_fin", { m: fmt(Math.round(Tg)), km: fmt(km, 1) });
+        bRep.textContent = t("cine_replay");
+      }
+      esc = { jugar: function () {} };
+      fin.textContent = ""; bRep.textContent = t("cine_play");
+      cuadro(0, 0);
+      if (!jugar) return;
+      if (reduce) { final(); return; }
+      var durA = Math.max(4500, Math.min(8500, Tg * 260)), durB = 500, durC = 2200, t0 = null;
+      function paso(ts) {
+        if (t0 === null) t0 = ts;
+        var e = ts - t0;
+        if (e < durA) cuadro(Tg * (e / durA), 0);
+        else if (e < durA + durB) cuadro(Tg + 1, 0);
+        else if (e < durA + durB + durC) { var q = (e - durA - durB) / durC; cuadro(Tg + 1, q * q * (3 - 2 * q)); }
+        else { final(); raf = 0; return; }
+        raf = requestAnimationFrame(paso);
+      }
+      raf = requestAnimationFrame(paso);
+    }
+    function lanzar(jugar) { cargarCalles(function () { cargar(jugar); }, function () { fin.textContent = t("calles_error"); }); }
+    bRep.onclick = function () { lanzar(true); };
+    selZ.onchange = function () { lanzar(true); };
+    api.reproducir = function () { jugo = true; lanzar(true); };
+    api.vigilar = function () {
+      lanzar(false);
+      if (!("IntersectionObserver" in window)) return;
+      var io = new IntersectionObserver(function (en) {
+        if (en[0].isIntersecting && !jugo && !fig.hidden) { jugo = true; lanzar(true); io.disconnect(); }
+      }, { threshold: 0.5 });
+      io.observe(fig);
+    };
+    return api;
+  }
+
   /* ---------- cómo lo calculamos ---------- */
   var DK = { pasos: [], i: 0, timer: null, ref: null };
   function dibujarDijkstra() {
@@ -660,6 +881,16 @@
     cont.appendChild(el("div", { clase: "dk-ctl" }, [el("label", {}, [t("dk_zona"), selZ]), el("label", {}, [t("dk_ruta"), selR]), bPaso, bPlay, bReset]));
     if (DK.cine && DK.cine.cancelar) DK.cine.cancelar();
     var cine = crearCine(); DK.cine = cine;
+    var calles = crearCalles(selZ.value);
+    if (calles.nodo) {
+      var bC = el("button", { type: "button", clase: "chip", "aria-pressed": "true", texto: t("calles_tab_calles") });
+      var bM = el("button", { type: "button", clase: "chip", "aria-pressed": "false", texto: t("calles_tab_modelo") });
+      cont.appendChild(el("div", { clase: "cine-tabs" }, [bC, bM]));
+      cont.appendChild(calles.nodo);
+      cine.nodo.hidden = true;
+      bC.onclick = function () { cine.nodo.hidden = true; calles.nodo.hidden = false; bC.setAttribute("aria-pressed", "true"); bM.setAttribute("aria-pressed", "false"); calles.reproducir(); };
+      bM.onclick = function () { calles.nodo.hidden = true; cine.nodo.hidden = false; bM.setAttribute("aria-pressed", "true"); bC.setAttribute("aria-pressed", "false"); cargarCine(true); };
+    }
     if (cine.nodo) cont.appendChild(cine.nodo);
     var mapaC = el("div", { clase: "mapa" }), estadoP = el("p", { clase: "dk-estado", "aria-live": "polite" }), colaUl = el("ul", { clase: "dk-lista" });
     cont.appendChild(el("div", { clase: "dk-cuerpo" }, [mapaC, el("div", {}, [estadoP, el("h4", { clase: "mini", texto: t("dk_cola") }), colaUl])]));
@@ -705,7 +936,7 @@
     selZ.onchange = function () { rutasZ(); iniciar(); cargarCine(true); };
     selR.onchange = function () { iniciar(); cargarCine(true); };
     iniciar();
-    cargarCine(false); if (cine.vigilar) cine.vigilar();
+    cargarCine(false); if (cine.vigilar) cine.vigilar(); if (calles.vigilar) calles.vigilar();
   }
   function dibujarValidacion() {
     var V = D.hallazgos.validacion, cont = document.getElementById("validacion");

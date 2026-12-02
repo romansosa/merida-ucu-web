@@ -319,3 +319,8 @@ html.presentacion .barra nav{display:none}
 .cine-ley .cine-vd::before{background:#46FF93;box-shadow:0 0 6px #2BFF80}
 .cine-fin{margin:.3rem 0 0;font-weight:600;color:#9BFFC4;min-height:1.4em}
 .cine .cine-nota{color:#B3C0DB;margin:.4rem 0 0}
+.cine-tabs{display:flex;gap:.5rem;margin:0 0 .7rem;flex-wrap:wrap}
+.cine[hidden]{display:none}
+.cine-sel{display:flex;align-items:center;gap:.4rem;font-size:.9rem;color:#C4D0E8}
+.cine-sel select{background:#121A2E;color:#E8EEF9;border:1px solid #6F86B8;border-radius:8px;padding:.3rem .5rem;font:inherit;max-width:60vw}
+.cine-cv canvas{display:block;width:100%;height:auto;max-height:78vh;object-fit:contain;background:#0A0E1A;margin:0 auto}

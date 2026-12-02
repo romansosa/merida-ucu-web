@@ -52,8 +52,8 @@ for d in re.findall(r"\d+", visible):
 app = (SITIO / "app.js").read_text(encoding="utf-8")
 for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', app):
     v = m.group(1)
-    if v in PERMITIDAS_JS:
-        continue
+    if v in PERMITIDAS_JS or re.fullmatch(r"#[0-9A-Fa-f]{3,8}|rgba?\([\d.,% ]+\)|\d+ \d+px [\w ,-]+", v):
+        continue  # colores y tipografía del dibujo en canvas, no cifras del proyecto
     if [c for c in CIFRA.findall(v) if c not in ("0", "1")]:
         fallas.append(f"app.js: cifra dentro de una cadena «{v[:60]}»")
 if re.search(r"https?://(?!www\.w3\.org/2000/svg)", app):
@@ -86,8 +86,8 @@ if "R-805" in json.dumps(datos["hallazgos"]["puntualidad_r92"]):
 
 tam = sum(p.stat().st_size for p in SITIO.rglob("*") if p.is_file())
 print(f"Tamaño de sitio/: {tam / 1024:.0f} KB")
-if tam > 1.5 * 1024 * 1024:
-    fallas.append("sitio/ pesa más de 1.5 MB")
+if tam > 2.5 * 1024 * 1024:  # incluye el trazo vial de OSM (data/calles.js, unos 1.7 MB)
+    fallas.append("sitio/ pesa más de 2.5 MB")
 
 for f in fallas:
     print("FALLA", f)
