@@ -81,6 +81,14 @@
     });
     return adj;
   }
+  function grafoRed() {
+    var adj = {};
+    RUTAS.forEach(function (r) {
+      var g = grafoCorredor(r);
+      Object.keys(g).forEach(function (u) { adj[u] = (adj[u] || []).concat(g[u]); });
+    });
+    return adj;
+  }
   function dijkstra(adj, origen) {
     var dist = {}, prev = {}, fijo = {}, pasos = [], heap = [];
     function push(it) { heap.push(it); var i = heap.length - 1; while (i > 0) { var p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; var x = heap[p]; heap[p] = heap[i]; heap[i] = x; i = p; } }
@@ -538,7 +546,7 @@
     function parar() { if (raf) cancelAnimationFrame(raf); raf = 0; }
     function cargar(zonaCod, ruta, jugar) {
       parar(); actual = { z: zonaCod, r: ruta }; if (jugar) jugo = true;
-      var adj = grafoCorredor(ruta), res = dijkstra(adj, zonaCod), fd = {};
+      var adj = grafoRed(), res = dijkstra(adj, zonaCod), fd = {};
       res.pasos.forEach(function (p) { if (p.tipo === "fijar") fd[p.nodo] = p.d; });
       var Tg = fd.UPY;
       var aristas = [], minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
@@ -551,6 +559,7 @@
         });
       });
       var cam = res.camino, tramosVerdes = [];
+      var rutaMin = (cam.filter(function (v) { return v.indexOf("@") > 0; })[0] || "").split("@")[0];
       for (var j = 0; j + 1 < cam.length; j++) {
         var ar = aristas.filter(function (a) { return a.u === cam[j] && a.v === cam[j + 1]; })[0];
         if (ar) tramosVerdes.push(ar);
@@ -559,12 +568,12 @@
       var pad = 46, w = Math.max(maxx - minx + 2 * pad, 300), h = Math.max(maxy - miny + 2 * pad, 220);
       var asp = 1.55; if (w / h < asp) w = h * asp; else h = w / asp;
       var cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-      var svg = s("svg", { viewBox: [cx - w / 2, cy - h / 2, w, h].join(" "), role: "img", "aria-label": t("cine_alt", { zona: zonaCod, ruta: ruta }), preserveAspectRatio: "xMidYMid meet" });
+      var svg = s("svg", { viewBox: [cx - w / 2, cy - h / 2, w, h].join(" "), role: "img", "aria-label": t("cine_alt", { zona: zonaCod }), preserveAspectRatio: "xMidYMid meet" });
       var gF = s("g");
       Object.keys(M.zonas).forEach(function (c) { gF.appendChild(s("path", { d: M.zonas[c], clase: "cn-zona" + (c === zonaCod ? " cn-origen" : "") })); });
       Object.keys(M.contexto || {}).forEach(function (c) { gF.appendChild(s("path", { d: M.contexto[c], clase: "cn-ctx" })); });
       svg.appendChild(gF);
-      var gT = s("g"); Object.keys(M.trazos).forEach(function (k) { if (k.indexOf(ruta + "|") === 0) gT.appendChild(s("polyline", { points: M.trazos[k], clase: "cn-via" })); });
+      var gT = s("g"); Object.keys(M.trazos).forEach(function (k) { gT.appendChild(s("polyline", { points: M.trazos[k], clase: "cn-via" })); });
       svg.appendChild(gT);
       var gA = s("g"), nodos = [];
       aristas.forEach(function (a) {
@@ -601,7 +610,7 @@
       }
       function final() {
         pintar(Tg, 1);
-        fin.textContent = t("cine_fin", { d: fmt(Tg, Tg % 1 ? 1 : 0) });
+        fin.textContent = t("cine_fin", { d: fmt(Tg, Tg % 1 ? 1 : 0), ruta: rutaMin });
         bRep.textContent = t("cine_replay");
       }
       fin.textContent = ""; bRep.textContent = t("cine_play");
