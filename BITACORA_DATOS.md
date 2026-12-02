@@ -25,7 +25,7 @@ Qué lee la página, de dónde y qué huecos o contradicciones se encontraron. F
 
 ## Huecos y contradicciones
 
-1. **Piloto por corredor retirado.** La especificación pedía «piloto contra auto (99.4 frente a 22.4 min)». El commit `05d0611` (revisión de Felipe) quitó esas filas de `piloto.csv`: con cinco participantes, el desglose aísla a una o dos personas. La página publica solo el total (67 viajes; promedio, mediana, P95 y margen de salida). Se aplicó la lectura conservadora.
+1. **Piloto por corredor retirado.** La especificación pedía un desglose del piloto por corredor. El commit `05d0611` (revisión de Felipe) quitó esas filas de `piloto.csv`: con cinco participantes, el desglose aísla a una o dos personas. La página publica solo el total (67 viajes; promedio, mediana, P95 y margen de salida). Se aplicó la lectura conservadora.
 2. **«Tg calibrado».** La especificación dice que Tg usa «horarios programados calibrados». R-RO-01 dice «sin calibrar con viajes observados». La página sigue a R-RO-01.
 3. **Fechas de la encuesta.** `analisis/descriptivo/README.md` decía 6–13 de noviembre; R-GA-03 dice 3–13 de noviembre. La página no muestra las fechas de la encuesta; la ventana de fuente copia R-GA-03.
 4. **Nombre de la Prepa 10.** R-GA-05 dice «Prepa Estatal 10»; `red/paraderos.csv` dice «Escuela Preparatoria Número 10». La página usa el nombre de `paraderos.csv`.
